@@ -129,9 +129,13 @@ func validPassword(password string) error {
 	return nil
 }
 
+func validName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= maxNameLength
+}
+
 func (c *credentials) validate() error {
-	if n := utf8.RuneCountInString(strings.TrimSpace(c.Name)); n == 0 || n > maxNameLength {
-		return fail(http.StatusBadRequest, "bad_name")
+	if !validName(strings.TrimSpace(c.Name)) {
+		return fail(http.StatusBadRequest, codeBadName)
 	}
 	return validPassword(c.Password)
 }
@@ -192,7 +196,7 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	var c credentials
-	if err := readJSON(w, r, &c); err != nil {
+	if err := readJSON(w, r, maxJSONSize, &c); err != nil {
 		return err
 	}
 	if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(c.Code)), []byte(s.setupCode)) != 1 {
@@ -213,7 +217,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	var c credentials
-	if err := readJSON(w, r, &c); err != nil {
+	if err := readJSON(w, r, maxJSONSize, &c); err != nil {
 		return err
 	}
 	if len(c.Name) > maxNameLength*utf8.UTFMax || len(c.Password) > maxPasswordLength*utf8.UTFMax {
@@ -249,7 +253,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, user *st
 		Current  string `json:"current"`
 		Password string `json:"password"`
 	}
-	if err := readJSON(w, r, &body); err != nil {
+	if err := readJSON(w, r, maxJSONSize, &body); err != nil {
 		return err
 	}
 	if err := validPassword(body.Password); err != nil {
@@ -283,7 +287,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) addUser(w http.ResponseWriter, r *http.Request) error {
 	var c credentials
-	if err := readJSON(w, r, &c); err != nil {
+	if err := readJSON(w, r, maxJSONSize, &c); err != nil {
 		return err
 	}
 	if err := c.validate(); err != nil {
@@ -305,7 +309,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var c credentials
-	if err = readJSON(w, r, &c); err != nil {
+	if err = readJSON(w, r, maxJSONSize, &c); err != nil {
 		return err
 	}
 	if err = validPassword(c.Password); err != nil {

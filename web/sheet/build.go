@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/richardwilkes/gcs/v5/model/gurps"
 	"github.com/richardwilkes/gcs/v5/model/gurps/enums/encumbrance"
@@ -46,6 +47,23 @@ type Sheet struct {
 	CarriedValue         string         `json:"carriedValue"`
 	OtherValue           string         `json:"otherValue"`
 	Notes                []*Note        `json:"notes"`
+	// PointsRecord holds the latest first.
+	PointsRecord []*PointsRecord `json:"pointsRecord"`
+	// SkillAttributes are the attributes a skill or spell may be based on.
+	SkillAttributes []*AttributeChoice `json:"skillAttributes"`
+}
+
+// PointsRecord says when and why the character got points.
+type PointsRecord struct {
+	When   time.Time `json:"when"`
+	Points string    `json:"points"`
+	Reason string    `json:"reason"`
+}
+
+// AttributeChoice is an attribute to choose.
+type AttributeChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Profile holds who the character is.
@@ -92,6 +110,7 @@ type Attribute struct {
 	Points   string `json:"points"`
 	State    string `json:"state,omitempty"`
 	StateTip string `json:"stateTip,omitempty"`
+	Fixed    bool   `json:"fixed"` // Whether the maximum is only worked out from other attributes
 }
 
 // Lift holds the weights the character can lift and move.
@@ -179,6 +198,8 @@ type Item struct {
 	Problem   string   `json:"problem"` // Why the prerequisites are unmet
 	PageRef   string   `json:"pageRef"`
 	Tags      []string `json:"tags"`
+	// Fields holds the values the client may edit, or nil if another item put this one on the sheet.
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 // Trait is a row of the traits list.
@@ -279,6 +300,15 @@ func build(e *gurps.Entity) *Sheet {
 		CarriedValue:         s.FormatEquipmentValue(e.WealthCarried()),
 		OtherValue:           s.FormatEquipmentValue(e.WealthNotCarried()),
 		Notes:                buildNotes(e),
+		PointsRecord:         []*PointsRecord{},
+		SkillAttributes:      skillAttributes(e),
+	}
+	for _, one := range e.PointsRecord {
+		sheet.PointsRecord = append(sheet.PointsRecord, &PointsRecord{
+			When:   time.Time(one.When).Truncate(time.Second), // As in the file
+			Points: one.Points.StringWithSign(),
+			Reason: one.Reason,
+		})
 	}
 	addAttributes(e, sheet)
 	currentLevel := e.EncumbranceLevel(false)
@@ -353,6 +383,7 @@ func addAttributes(e *gurps.Entity, sheet *Sheet) {
 			Current:  attr.Current().String(),
 			Maximum:  attr.Maximum().String(),
 			Points:   attr.PointCost().Comma(),
+			Fixed:    !hasOwnValue(def),
 		}
 		switch def.Kind(e) {
 		case gurps.PrimaryAttrKind:
@@ -367,6 +398,15 @@ func addAttributes(e *gurps.Entity, sheet *Sheet) {
 			sheet.Pools = append(sheet.Pools, a)
 		}
 	}
+}
+
+func skillAttributes(e *gurps.Entity) []*AttributeChoice {
+	choices, _ := gurps.AttributeChoices(e, "", gurps.TenFlag, "10")
+	result := make([]*AttributeChoice, len(choices))
+	for i, one := range choices {
+		result[i] = &AttributeChoice{ID: one.Key, Name: one.Title}
+	}
+	return result
 }
 
 func addLocations(e *gurps.Entity, list []*HitLocation, depth int, locations []*gurps.HitLocation) []*HitLocation {
@@ -424,7 +464,7 @@ func buildTraits(e *gurps.Entity) []*Trait {
 		if problem == "" {
 			problem = contradiction
 		}
-		result = append(result, &Trait{
+		trait := &Trait{
 			ID:        t.TID,
 			Depth:     t.Depth(),
 			Container: t.Container(),
@@ -437,7 +477,11 @@ func buildTraits(e *gurps.Entity) []*Trait {
 			UserNotes: t.UserDescWithReplacements(),
 			Points:    t.AdjustedPoints(nil).Comma(),
 			Disabled:  t.EffectivelyDisabled(),
-		})
+		}
+		if !gurps.IsGranted(t) {
+			trait.Fields = fieldValues(traitFields(t, &t.TraitEditData))
+		}
+		result = append(result, trait)
 		return false
 	}, false, false, e.Traits...)
 	return result
@@ -463,6 +507,9 @@ func buildSkills(e *gurps.Entity) []*Skill {
 		if !s.Container() {
 			difficulty := s.AdjustedDifficulty()
 			skill.Difficulty = difficulty.Description(e)
+		}
+		if !gurps.IsGranted(s) {
+			skill.Fields = fieldValues(skillFields(s, &s.SkillEditData))
 		}
 		result = append(result, skill)
 		return false
@@ -497,6 +544,9 @@ func buildSpells(e *gurps.Entity) []*Spell {
 			spell.Duration = s.DurationWithReplacements()
 			spell.Resist = s.ResistWithReplacements()
 		}
+		if !gurps.IsGranted(s) {
+			spell.Fields = fieldValues(spellFields(s, &s.SpellEditData))
+		}
 		result = append(result, spell)
 		return false
 	}, false, false, e.Spells...)
@@ -517,6 +567,7 @@ func buildEquipment(e *gurps.Entity, list []*gurps.Equipment, carried bool) []*E
 			Problem:        strings.TrimSpace(eqp.UnsatisfiedReason),
 			PageRef:        eqp.PageRef,
 			Tags:           copyTags(eqp.Tags),
+			Fields:         fieldValues(equipmentFields(eqp, &eqp.EquipmentEditData, carried)),
 			Quantity:       eqp.Quantity.Comma(),
 			Equipped:       carried && eqp.ReallyEquipped(),
 			Uses:           eqp.ResolvedUses(),
@@ -543,6 +594,7 @@ func buildNotes(e *gurps.Entity) []*Note {
 			Name:      n.String(),
 			PageRef:   n.PageRef,
 			Tags:      copyTags(n.Tags),
+			Fields:    fieldValues(noteFields(&n.NoteEditData)),
 		})
 		return false
 	}, false, false, e.Notes...)

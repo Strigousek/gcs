@@ -199,6 +199,9 @@ func TestPermissions(t *testing.T) {
 	for _, one := range []struct{ method, path string }{
 		{"GET", path},
 		{"GET", path + "/file"},
+		{"POST", path + "/edits"},
+		{"POST", path + "/undo"},
+		{"POST", path + "/redo"},
 		{"DELETE", path},
 	} {
 		s.c.Equal(http.StatusNotFound, other.do(one.method, one.path, "").status, one)
@@ -219,6 +222,7 @@ func TestPermissions(t *testing.T) {
 	for _, one := range []struct{ method, path string }{
 		{"GET", "/api/characters"},
 		{"POST", "/api/characters"},
+		{"POST", "/api/characters/new"},
 		{"POST", "/api/password"},
 	} {
 		s.c.Equal(http.StatusUnauthorized, anonymous.do(one.method, one.path, "{}").status, one)

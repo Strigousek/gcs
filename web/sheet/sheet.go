@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"github.com/richardwilkes/gcs/v5/model/gurps"
 	"github.com/richardwilkes/gcs/v5/model/jio"
@@ -27,10 +26,9 @@ var (
 	ErrTooCostly = errors.New("character file takes too long or too much memory to calculate")
 )
 
-// load recalculates the character file in data and returns its sheet. Any failure to do so wraps ErrInvalid. It must
-// only run in a worker process, on one goroutine: the model's global settings are meant for a single thread, and the
-// scripts in the file can hang or crash the process.
-func load(data []byte) (sheet *Sheet, err error) {
+// parse reads and recalculates the character file in data. It must only run in a worker process, on one goroutine: the
+// model's global settings are meant for a single thread, and the scripts in the file can hang or crash the process.
+func parse(data []byte) (*gurps.Entity, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	header, err := jio.ReadHeader(data)
 	if err != nil {
@@ -39,17 +37,10 @@ func load(data []byte) (sheet *Sheet, err error) {
 	if err = jio.CheckHeader(header, gurps.CharacterDataKind, jio.MinimumDataVersion); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			slog.Error("panic while loading a character", "panic", r)
-			sheet = nil
-			err = fmt.Errorf("%w: %v", ErrInvalid, r)
-		}
-	}()
 	var entity gurps.Entity
 	entity.DiscardCaches()
 	if err = jio.Unmarshal(data, &entity); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	return build(&entity), nil
+	return &entity, nil
 }

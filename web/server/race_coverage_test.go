@@ -16,4 +16,5 @@ import "testing"
 // TestRace re-runs the tests that involve concurrency; see its counterpart in model/gurps.
 func TestRace(t *testing.T) {
 	t.Run("ConcurrentRequests", TestConcurrentRequests)
+	t.Run("ConcurrentEditsAllCount", TestConcurrentEditsAllCount)
 }

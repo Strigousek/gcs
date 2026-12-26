@@ -29,16 +29,23 @@ const (
 	codeUnauthorized = "unauthorized"
 	codeForbidden    = "forbidden"
 	codeNotFound     = "not_found"
+	codeConflict     = "conflict"
+	codeTooLarge     = "file_too_large"
+	codeBadName      = "bad_name"
 )
 
 const (
 	maxJSONSize      = 64 << 10
+	maxEditSize      = 1 << 20
 	maxCharacterSize = 20 << 20
+	maxEditKeyLength = 64
+	maxEditAttempts  = 10
 )
 
 // apiError is an error to report to the client as is.
 type apiError struct {
 	code   string
+	field  string
 	status int
 }
 
@@ -104,7 +111,11 @@ func New(st *store.Store, engine *sheet.Engine, setupCode string, ui fs.FS) *Ser
 	gmOnly("POST /api/users/{id}/password", s.resetPassword)
 	private("GET /api/characters", s.listCharacters)
 	private("POST /api/characters", s.addCharacter)
+	private("POST /api/characters/new", s.newCharacter)
 	private("GET /api/characters/{id}", s.getCharacter)
+	private("POST /api/characters/{id}/edits", s.editCharacter)
+	private("POST /api/characters/{id}/undo", s.undo)
+	private("POST /api/characters/{id}/redo", s.redo)
 	private("GET /api/characters/{id}/file", s.downloadCharacter)
 	private("DELETE /api/characters/{id}", s.deleteCharacter)
 	public("/api/", func(http.ResponseWriter, *http.Request) error {
@@ -135,8 +146,8 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func readJSON(w http.ResponseWriter, r *http.Request, into any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONSize)).Decode(into); err != nil {
+func readJSON(w http.ResponseWriter, r *http.Request, limit int64, into any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(into); err != nil {
 		return fail(http.StatusBadRequest, codeInvalid)
 	}
 	return nil
@@ -158,14 +169,21 @@ func writeJSON(w http.ResponseWriter, status int, value any) error {
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	var api *apiError
 	if !errors.As(err, &api) {
-		if errors.Is(err, store.ErrNotFound) {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
 			api = &apiError{status: http.StatusNotFound, code: codeNotFound}
-		} else {
+		case errors.Is(err, store.ErrConflict):
+			api = &apiError{status: http.StatusConflict, code: codeConflict}
+		default:
 			slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			api = &apiError{status: http.StatusInternalServerError, code: codeInternal}
 		}
 	}
-	if err = writeJSON(w, api.status, map[string]string{"error": api.code}); err != nil {
+	body := map[string]string{"error": api.code}
+	if api.field != "" {
+		body["field"] = api.field
+	}
+	if err = writeJSON(w, api.status, body); err != nil {
 		slog.Error("unable to write error", "error", err)
 	}
 }

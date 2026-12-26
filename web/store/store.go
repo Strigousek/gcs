@@ -34,6 +34,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrExists is returned when a user of the same name, or a first user, already exists.
 	ErrExists = errors.New("already exists")
+	// ErrConflict is returned when a character has changed since the version a change is based on.
+	ErrConflict = errors.New("changed in the meantime")
 )
 
 // Role is what a user may do.
@@ -60,6 +62,16 @@ type Character struct {
 	Name      string    `json:"name"`
 	Points    string    `json:"points"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Version   int64     `json:"version"` // Grows with every change
+	CanUndo   bool      `json:"canUndo"`
+	CanRedo   bool      `json:"canRedo"`
+}
+
+// File is a character file as of a version.
+type File struct {
+	LastEdit string // The key of the last edit
+	Data     []byte
+	Version  int64
 }
 
 // Store is the database. It is safe for concurrent use.
@@ -92,6 +104,18 @@ CREATE TABLE characters (
 	data BLOB NOT NULL
 ) STRICT;
 CREATE INDEX characters_owner ON characters(owner_id);
+`, `
+ALTER TABLE characters ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE characters ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE characters ADD COLUMN last_edit TEXT NOT NULL DEFAULT '';
+CREATE TABLE revisions (
+	character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+	position INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	points TEXT NOT NULL,
+	data BLOB NOT NULL,
+	PRIMARY KEY (character_id, position)
+) STRICT;
 `}
 
 // Open opens the database at path, creating or upgrading it as needed.
@@ -268,13 +292,16 @@ func (s *Store) AddCharacter(ctx context.Context, ownerID int64, name, points st
 	return id, err
 }
 
-const characterQuery = `SELECT c.id, c.owner_id, u.name, c.name, c.points, c.updated
+const characterQuery = `SELECT c.id, c.owner_id, u.name, c.name, c.points, c.updated, c.version,
+	EXISTS (SELECT 1 FROM revisions r WHERE r.character_id = c.id AND r.position < c.position),
+	EXISTS (SELECT 1 FROM revisions r WHERE r.character_id = c.id AND r.position > c.position)
 	FROM characters c JOIN users u ON u.id = c.owner_id `
 
 func scanCharacter(scan func(dest ...any) error) (*Character, error) {
 	var c Character
 	var updated int64
-	if err := scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Points, &updated); err != nil {
+	if err := scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Points, &updated, &c.Version, &c.CanUndo,
+		&c.CanRedo); err != nil {
 		return nil, err
 	}
 	c.UpdatedAt = time.UnixMilli(updated).UTC()
@@ -306,11 +333,15 @@ func (s *Store) Character(ctx context.Context, id int64) (*Character, error) {
 	return c, notFound(err)
 }
 
-// CharacterData returns the character's file, exactly as it was stored.
-func (s *Store) CharacterData(ctx context.Context, id int64) ([]byte, error) {
-	var data []byte
-	err := s.db.QueryRowContext(ctx, "SELECT data FROM characters WHERE id = ?", id).Scan(&data)
-	return data, notFound(err)
+// CharacterFile returns the character's file, exactly as it was stored.
+func (s *Store) CharacterFile(ctx context.Context, id int64) (*File, error) {
+	var f File
+	err := s.db.QueryRowContext(ctx, "SELECT data, version, last_edit FROM characters WHERE id = ?", id).
+		Scan(&f.Data, &f.Version, &f.LastEdit)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return &f, nil
 }
 
 // DeleteCharacter deletes the character.

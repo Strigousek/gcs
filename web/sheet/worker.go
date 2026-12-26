@@ -13,10 +13,13 @@ import (
 	"bufio"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 
 	"github.com/richardwilkes/gcs/v5/model/gurps"
@@ -28,12 +31,34 @@ const (
 	workerMemoryLimitEnv = "GCSWEB_WORKER_MEMORY_LIMIT"
 )
 
-// The kinds of messages a worker sends. Each is followed by the length of its content and the content.
+// The kinds of requests. Those that change a character are answered with its file as well.
 const (
-	replyReady   = 'R'
-	replySheet   = 'S'
-	replyInvalid = 'I'
+	requestLoad = 'L' // The head is empty and the body is a character file
+	requestEdit = 'E' // The head is an edit and the body is a character file
+	requestNew  = 'N' // The head is a newRequest and the body is empty
 )
+
+// The kinds of replies.
+const (
+	replyReady    = 'R'
+	replySheet    = 'S' // The head is a Sheet and the body is a character file, or empty if it is unchanged
+	replyInvalid  = 'I' // The head says what is wrong with the file
+	replyRejected = 'E' // The head is an EditError
+)
+
+// message is a kind followed by the head and the body, each of which follows its length.
+type message struct {
+	head []byte
+	body []byte
+	kind byte
+}
+
+type newRequest struct {
+	Name   string `json:"name"`
+	Player string `json:"player"`
+	Points string `json:"points"`
+	Reason string `json:"reason"`
+}
 
 // RunWorkerIfRequested turns the process into a worker if an Engine started it as one, and then never returns. An
 // Engine runs the current executable, so any that uses one must call this before anything else.
@@ -61,67 +86,111 @@ func runWorker(dataDir string) error {
 	os.Stdout = os.Stderr // Anything else that writes there would corrupt the replies
 	gurps.SettingsPath = filepath.Join(dataDir, "gcs_prefs.json")
 	gurps.GlobalSettings()
-	if err = writeMessage(out, replyReady, nil); err != nil {
+	if err = writeMessage(out, &message{kind: replyReady}); err != nil {
 		return err
 	}
-	requests := make(chan []byte)
+	requests := make(chan *message)
 	go func() {
 		// Read apart from the calculations, so that the worker ends with the server even if one of them hangs.
 		in := bufio.NewReader(os.Stdin)
 		for {
-			data, readErr := readContent(in)
+			request, readErr := readMessage(in)
 			if readErr != nil {
 				os.Exit(0)
 			}
-			requests <- data
+			requests <- request
 		}
 	}()
-	for data := range requests {
-		kind := byte(replySheet)
-		var content []byte
-		sheet, loadErr := load(data)
-		if loadErr != nil {
-			kind = replyInvalid
-			content = []byte(loadErr.Error())
-		} else if content, err = json.Marshal(sheet); err != nil {
-			return err
+	for request := range requests {
+		reply, handleErr := handle(request)
+		if handleErr != nil {
+			if rejected, ok := errors.AsType[*EditError](handleErr); ok {
+				reply = &message{kind: replyRejected}
+				if reply.head, err = json.Marshal(rejected); err != nil {
+					return err
+				}
+			} else {
+				reply = &message{kind: replyInvalid, head: []byte(handleErr.Error())}
+			}
 		}
-		if err = writeMessage(out, kind, content); err != nil {
+		if err = writeMessage(out, reply); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeContent(w io.Writer, content []byte) error {
-	if err := binary.Write(w, binary.LittleEndian, uint32(len(content))); err != nil {
-		return err
-	}
-	_, err := w.Write(content)
-	return err
-}
-
-func readContent(r io.Reader) ([]byte, error) {
-	var size uint32
-	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
+func handle(request *message) (reply *message, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("panic while calculating a character", "panic", r, "stack", string(debug.Stack()))
+			reply = nil
+			err = fmt.Errorf("%w: %v", ErrInvalid, r)
+		}
+	}()
+	var e *gurps.Entity
+	changed := false
+	if request.kind == requestNew {
+		var data newRequest
+		if err = json.Unmarshal(request.head, &data); err != nil {
+			return nil, err
+		}
+		if e, err = newCharacter(data.Name, data.Player, data.Points, data.Reason); err != nil {
+			return nil, err
+		}
+		changed = true
+	} else if e, err = parse(request.body); err != nil {
 		return nil, err
 	}
-	content := make([]byte, size)
-	_, err := io.ReadFull(r, content)
-	return content, err
+	if request.kind == requestEdit {
+		var change edit
+		if json.Unmarshal(request.head, &change) != nil {
+			return nil, &EditError{Code: CodeBadEdit}
+		}
+		if changed, err = apply(e, &change); err != nil {
+			return nil, err
+		}
+	}
+	reply = &message{kind: replySheet}
+	if changed {
+		if reply.body, err = save(e); err != nil {
+			return nil, err
+		}
+	}
+	reply.head, err = json.Marshal(build(e))
+	return reply, err
 }
 
-func writeMessage(w io.Writer, kind byte, content []byte) error {
-	if _, err := w.Write([]byte{kind}); err != nil {
+func writeMessage(w io.Writer, m *message) error {
+	if _, err := w.Write([]byte{m.kind}); err != nil {
 		return err
 	}
-	return writeContent(w, content)
+	for _, content := range [][]byte{m.head, m.body} {
+		if err := binary.Write(w, binary.LittleEndian, uint32(len(content))); err != nil {
+			return err
+		}
+		if _, err := w.Write(content); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func readMessage(r *bufio.Reader) (kind byte, content []byte, err error) {
-	if kind, err = r.ReadByte(); err != nil {
-		return 0, nil, err
+func readMessage(r *bufio.Reader) (*message, error) {
+	kind, err := r.ReadByte()
+	if err != nil {
+		return nil, err
 	}
-	content, err = readContent(r)
-	return kind, content, err
+	m := &message{kind: kind}
+	for _, content := range []*[]byte{&m.head, &m.body} {
+		var size uint32
+		if err = binary.Read(r, binary.LittleEndian, &size); err != nil {
+			return nil, err
+		}
+		*content = make([]byte, size)
+		if _, err = io.ReadFull(r, *content); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }

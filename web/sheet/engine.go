@@ -53,10 +53,31 @@ func NewEngine(dataDir string, timeout time.Duration, memoryLimit uint64) *Engin
 // Load recalculates the character file in data and returns its sheet. It fails with an error that wraps ErrInvalid or
 // ErrTooCostly if the file is to blame. The context only ends the wait for other files.
 func (e *Engine) Load(ctx context.Context, data []byte) (*Sheet, error) {
+	sheet, _, err := e.exchange(ctx, &message{kind: requestLoad, body: data})
+	return sheet, err
+}
+
+// Edit makes a change, in the JSON form the client sends it in, to the character file in data and returns the new sheet
+// and file, the latter nil if the change makes no difference. Besides those of Load, it fails with an *EditError if
+// the change can't be made.
+func (e *Engine) Edit(ctx context.Context, data, change []byte) (*Sheet, []byte, error) {
+	return e.exchange(ctx, &message{kind: requestEdit, head: change, body: data})
+}
+
+// New creates a character with the points, whose record gives the reason for them, and returns its sheet and file.
+func (e *Engine) New(ctx context.Context, name, player, points, reason string) (*Sheet, []byte, error) {
+	head, err := json.Marshal(&newRequest{Name: name, Player: player, Points: points, Reason: reason})
+	if err != nil {
+		return nil, nil, err
+	}
+	return e.exchange(ctx, &message{kind: requestNew, head: head})
+}
+
+func (e *Engine) exchange(ctx context.Context, request *message) (*Sheet, []byte, error) {
 	select {
 	case e.turn <- struct{}{}:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	defer func() { <-e.turn }()
 	if e.worker != nil && !e.worker.alive() {
@@ -64,22 +85,32 @@ func (e *Engine) Load(ctx context.Context, data []byte) (*Sheet, error) {
 	}
 	if e.worker == nil {
 		if err := e.start(); err != nil {
-			return nil, fmt.Errorf("unable to start the sheet worker: %w", err)
+			return nil, nil, fmt.Errorf("unable to start the sheet worker: %w", err)
 		}
 	}
-	kind, content, err := e.worker.exchange(e.timeout, func(w io.Writer) error { return writeContent(w, data) })
+	reply, err := e.worker.exchange(e.timeout, request)
 	if err != nil {
 		e.stop()
-		return nil, fmt.Errorf("%w: %w", ErrTooCostly, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrTooCostly, err)
 	}
-	if kind == replyInvalid {
-		return nil, fmt.Errorf("%w: %s", ErrInvalid, content)
+	switch reply.kind {
+	case replyInvalid:
+		return nil, nil, fmt.Errorf("%w: %s", ErrInvalid, reply.head)
+	case replyRejected:
+		var rejected EditError
+		if err = json.Unmarshal(reply.head, &rejected); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, &rejected
 	}
 	var sheet Sheet
-	if err = json.Unmarshal(content, &sheet); err != nil {
-		return nil, err
+	if err = json.Unmarshal(reply.head, &sheet); err != nil {
+		return nil, nil, err
 	}
-	return &sheet, nil
+	if len(reply.body) == 0 {
+		return &sheet, nil, nil
+	}
+	return &sheet, reply.body, nil
 }
 
 // Close ends the worker process. The Engine must not be in use.
@@ -118,8 +149,8 @@ func (e *Engine) start() error {
 		close(w.done)
 	}()
 	e.worker = w
-	kind, _, err := e.worker.exchange(workerStartTimeout, func(io.Writer) error { return nil })
-	if err == nil && kind != replyReady {
+	ready, err := e.worker.exchange(workerStartTimeout, nil)
+	if err == nil && ready.kind != replyReady {
 		err = errors.New("unexpected reply")
 	}
 	if err != nil {
@@ -153,12 +184,15 @@ func (w *worker) alive() bool {
 	}
 }
 
-// exchange sends a request and returns the reply. It kills the process, which makes both fail, once the timeout ends.
-func (w *worker) exchange(timeout time.Duration, send func(w io.Writer) error) (kind byte, content []byte, err error) {
+// exchange sends the request, if any, and returns the reply. It kills the process, which makes both fail, once the
+// timeout ends.
+func (w *worker) exchange(timeout time.Duration, request *message) (*message, error) {
 	timer := time.AfterFunc(timeout, w.kill)
 	defer timer.Stop()
-	if err = send(w.in); err != nil {
-		return 0, nil, err
+	if request != nil {
+		if err := writeMessage(w.in, request); err != nil {
+			return nil, err
+		}
 	}
 	return readMessage(w.out)
 }

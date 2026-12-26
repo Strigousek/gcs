@@ -10,11 +10,14 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -54,15 +57,35 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCharacterSize))
 	if err != nil {
 		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok && tooLarge != nil {
-			return fail(http.StatusRequestEntityTooLarge, "file_too_large")
+			return fail(http.StatusRequestEntityTooLarge, codeTooLarge)
 		}
 		return fail(http.StatusBadRequest, codeInvalid)
 	}
-	loaded, err := s.loadSheet(r, data)
+	loaded, err := s.engine.Load(r.Context(), data)
 	if err != nil {
+		return sheetError(r, err)
+	}
+	return s.storeCharacter(w, r, user, loaded, data)
+}
+
+func (s *Server) newCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	var body struct{ Name, Points, Reason string }
+	if err := readJSON(w, r, maxJSONSize, &body); err != nil {
 		return err
 	}
-	id, err := s.store.AddCharacter(r.Context(), user.ID, loaded.Profile.Name, loaded.Points.Total, data)
+	name := strings.TrimSpace(body.Name)
+	if !validName(name) {
+		return fail(http.StatusBadRequest, codeBadName)
+	}
+	created, data, err := s.engine.New(r.Context(), name, user.Name, body.Points, body.Reason)
+	if err != nil {
+		return sheetError(r, err)
+	}
+	return s.storeCharacter(w, r, user, created, data)
+}
+
+func (s *Server) storeCharacter(w http.ResponseWriter, r *http.Request, user *store.User, sh *sheet.Sheet, data []byte) error {
+	id, err := s.store.AddCharacter(r.Context(), user.ID, sh.Profile.Name, sh.Points.Total, data)
 	if err != nil {
 		return err
 	}
@@ -73,20 +96,19 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	return writeJSON(w, http.StatusCreated, c)
 }
 
-func (s *Server) loadSheet(r *http.Request, data []byte) (*sheet.Sheet, error) {
-	loaded, err := s.engine.Load(r.Context(), data)
-	if err == nil {
-		return loaded, nil
+func sheetError(r *http.Request, err error) error {
+	if rejected, ok := errors.AsType[*sheet.EditError](err); ok {
+		return &apiError{status: http.StatusUnprocessableEntity, code: rejected.Code, field: rejected.Field}
 	}
 	reason, _, _ := strings.Cut(err.Error(), "\n") // The rest is a stack trace
-	slog.Info("unable to load character file", "path", r.URL.Path, "error", reason)
+	slog.Info("unable to calculate character file", "path", r.URL.Path, "error", reason)
 	switch {
 	case errors.Is(err, sheet.ErrInvalid):
-		return nil, fail(http.StatusUnprocessableEntity, "invalid_file")
+		return fail(http.StatusUnprocessableEntity, "invalid_file")
 	case errors.Is(err, sheet.ErrTooCostly):
-		return nil, fail(http.StatusUnprocessableEntity, "file_too_costly")
+		return fail(http.StatusUnprocessableEntity, "file_too_costly")
 	default:
-		return nil, err
+		return err
 	}
 }
 
@@ -95,15 +117,109 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	if err != nil {
 		return err
 	}
-	data, err := s.store.CharacterData(r.Context(), c.ID)
+	if r.FormValue("known") == strconv.FormatInt(c.Version, 10) {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	return s.writeCharacter(w, r, c.ID)
+}
+
+// writeCharacter responds with the character as it is stored.
+func (s *Server) writeCharacter(w http.ResponseWriter, r *http.Request, id int64) error {
+	file, err := s.store.CharacterFile(r.Context(), id)
 	if err != nil {
 		return err
 	}
-	loaded, err := s.loadSheet(r, data)
+	loaded, err := s.engine.Load(r.Context(), file.Data)
+	if err != nil {
+		return sheetError(r, err)
+	}
+	return s.writeSheet(w, r, id, file.Version, loaded)
+}
+
+func (s *Server) writeSheet(w http.ResponseWriter, r *http.Request, id, version int64, sh *sheet.Sheet) error {
+	c, err := s.store.Character(r.Context(), id)
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"character": c, "sheet": loaded})
+	// The character may have changed since. The version must be that of the sheet for the client to notice.
+	c.Version = version
+	return writeJSON(w, http.StatusOK, map[string]any{"character": c, "sheet": sh})
+}
+
+func (s *Server) editCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	c, err := s.character(r, user)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Key  string
+		Edit json.RawMessage
+	}
+	if err = readJSON(w, r, maxEditSize, &body); err != nil {
+		return err
+	}
+	if body.Key == "" || len(body.Key) > maxEditKeyLength {
+		return fail(http.StatusBadRequest, codeInvalid)
+	}
+	for range maxEditAttempts {
+		var file *store.File
+		if file, err = s.store.CharacterFile(r.Context(), c.ID); err != nil {
+			return err
+		}
+		if file.LastEdit == body.Key {
+			break // The client did not get the response to its first try
+		}
+		edited, data, editErr := s.engine.Edit(r.Context(), file.Data, body.Edit)
+		if editErr != nil {
+			return sheetError(r, editErr)
+		}
+		if data == nil {
+			return s.writeSheet(w, r, c.ID, file.Version, edited)
+		}
+		if len(data) > maxCharacterSize {
+			return fail(http.StatusRequestEntityTooLarge, codeTooLarge)
+		}
+		err = s.store.SaveEdit(r.Context(), c.ID, file.Version, body.Key, edited.Profile.Name, edited.Points.Total, data)
+		if err == nil {
+			return s.writeSheet(w, r, c.ID, file.Version+1, edited)
+		}
+		if !errors.Is(err, store.ErrConflict) {
+			return err
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return s.writeCharacter(w, r, c.ID)
+}
+
+func (s *Server) undo(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.travel(w, r, user, s.store.Undo)
+}
+
+func (s *Server) redo(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.travel(w, r, user, s.store.Redo)
+}
+
+func (s *Server) travel(w http.ResponseWriter, r *http.Request, user *store.User,
+	to func(ctx context.Context, id, version int64) error,
+) error {
+	c, err := s.character(r, user)
+	if err != nil {
+		return err
+	}
+	var body struct{ Version int64 }
+	if err = readJSON(w, r, maxJSONSize, &body); err != nil {
+		return err
+	}
+	if err = to(r.Context(), c.ID, body.Version); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			err = store.ErrConflict // The client only offers what there was when it last loaded the character
+		}
+		return err
+	}
+	return s.writeCharacter(w, r, c.ID)
 }
 
 func (s *Server) downloadCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
@@ -111,7 +227,7 @@ func (s *Server) downloadCharacter(w http.ResponseWriter, r *http.Request, user 
 	if err != nil {
 		return err
 	}
-	data, err := s.store.CharacterData(r.Context(), c.ID)
+	file, err := s.store.CharacterFile(r.Context(), c.ID)
 	if err != nil {
 		return err
 	}
@@ -119,7 +235,7 @@ func (s *Server) downloadCharacter(w http.ResponseWriter, r *http.Request, user 
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": fileName(c.Name),
 	}))
-	if _, err = w.Write(data); err != nil {
+	if _, err = w.Write(file.Data); err != nil {
 		slog.Debug("unable to write file", "error", err)
 	}
 	return nil
