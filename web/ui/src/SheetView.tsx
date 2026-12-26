@@ -8,7 +8,7 @@ import type { Attribute, Equipment, Item, ListName, Modifier, Sheet, Weapon } fr
 
 const dateFormat = new Intl.DateTimeFormat('cs', { dateStyle: 'medium' })
 
-export function SheetView({ sheet, fileURL, tools }: { sheet: Sheet; fileURL: string; tools: ReactNode }) {
+export function SheetView({ sheet, tools }: { sheet: Sheet; tools: ReactNode }) {
   const { full, open } = useEditing()
   const c = t.cols
   const points = { label: t.points, value: (row: Item & { points: string }) => row.points }
@@ -121,7 +121,8 @@ export function SheetView({ sheet, fileURL, tools }: { sheet: Sheet; fileURL: st
           </p>
         </div>
         {full && <button type="button" onClick={() => open({ type: 'template' })}>{t.template.use}</button>}
-        <a href={fileURL} download className="button">{t.download}</a>
+        <button type="button" onClick={() => open({ type: 'calculators' })}>{t.calculators.title}</button>
+        <button type="button" onClick={() => open({ type: 'export' })}>{t.export.title}</button>
       </div>
       <div className="toolbar">
         <nav className="sections" aria-label={profile.name || t.unnamed}>

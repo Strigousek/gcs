@@ -34,23 +34,27 @@ const (
 
 // The kinds of requests. Those that change a character are answered with its file as well.
 const (
-	requestLoad     = 'L' // The head is empty and the body is a character file
-	requestEdit     = 'E' // The head is an edit and the body is a character file
-	requestNew      = 'N' // The head is a newRequest and the body is empty
-	requestParts    = 'P' // The head is a take edit and the body is a character file
-	requestTemplate = 'T' // The head is a template edit and the body is a character file
-	requestLibrary  = 'B' // Both are empty
+	requestLoad      = 'L' // The head is empty and the body is a character file
+	requestEdit      = 'E' // The head is an edit and the body is a character file
+	requestNew       = 'N' // The head is a newRequest and the body is empty
+	requestParts     = 'P' // The head is a take edit and the body is a character file
+	requestTemplate  = 'T' // The head is a template edit and the body is a character file
+	requestCalculate = 'C' // The head is a calculateRequest and the body is a character file
+	requestExport    = 'X' // The head is an exportRequest and the body is a character file
+	requestLibrary   = 'B' // Both are empty
 )
 
 // The kinds of replies.
 const (
-	replyReady    = 'R'
-	replySheet    = 'S' // The head is a Sheet and the body is a character file, or empty if it is unchanged
-	replyInvalid  = 'I' // The head says what is wrong with the file
-	replyRejected = 'E' // The head is an EditError
-	replyParts    = 'P' // The head is a list of Parts
-	replyTemplate = 'T' // The head is a Template
-	replyLibrary  = 'B' // The head is a list of LibraryItems
+	replyReady      = 'R'
+	replySheet      = 'S' // The head is a Sheet and the body is a character file, or empty if it is unchanged
+	replyInvalid    = 'I' // The head says what is wrong with the file
+	replyRejected   = 'E' // The head is an EditError
+	replyParts      = 'P' // The head is a list of Parts
+	replyTemplate   = 'T' // The head is a Template
+	replyCalculated = 'C' // The head is a Calculation
+	replyExport     = 'X' // The head is a file name and the body is that file
+	replyLibrary    = 'B' // The head is a list of LibraryItems
 )
 
 // message is a kind followed by the head and the body, each of which follows its length.
@@ -158,29 +162,34 @@ func handle(request *message) (reply *message, err error) {
 	} else if e, err = parse(request.body); err != nil {
 		return nil, err
 	}
-	if request.kind == requestEdit || request.kind == requestParts || request.kind == requestTemplate {
-		var change edit
+	var change edit
+	switch request.kind {
+	case requestCalculate:
+		var data calculateRequest
+		if json.Unmarshal(request.head, &data) != nil {
+			return nil, &EditError{Code: CodeBadEdit}
+		}
+		calculated, calculateErr := data.calculate(e)
+		return answerWith(replyCalculated, calculated, calculateErr)
+	case requestExport:
+		var data exportRequest
+		if err = json.Unmarshal(request.head, &data); err != nil {
+			return nil, err
+		}
+		return data.export(e)
+	case requestEdit, requestParts, requestTemplate:
 		if json.Unmarshal(request.head, &change) != nil {
 			return nil, &EditError{Code: CodeBadEdit}
 		}
-		if request.kind == requestParts {
-			parts, partsErr := change.partsToDecide(e)
-			if partsErr != nil {
-				return nil, partsErr
-			}
-			reply = &message{kind: replyParts}
-			reply.head, err = json.Marshal(parts)
-			return reply, err
-		}
-		if request.kind == requestTemplate {
-			template, templateErr := change.viewTemplate(e)
-			if templateErr != nil {
-				return nil, templateErr
-			}
-			reply = &message{kind: replyTemplate}
-			reply.head, err = json.Marshal(template)
-			return reply, err
-		}
+	}
+	switch request.kind {
+	case requestParts:
+		parts, partsErr := change.partsToDecide(e)
+		return answerWith(replyParts, parts, partsErr)
+	case requestTemplate:
+		template, templateErr := change.viewTemplate(e)
+		return answerWith(replyTemplate, template, templateErr)
+	case requestEdit:
 		if changed, err = apply(e, &change); err != nil {
 			return nil, err
 		}
@@ -193,6 +202,15 @@ func handle(request *message) (reply *message, err error) {
 	}
 	reply.head, err = json.Marshal(build(e))
 	return reply, err
+}
+
+// answerWith returns a reply with the JSON of the value as its head, unless there is an error.
+func answerWith(kind byte, value any, err error) (*message, error) {
+	if err != nil {
+		return nil, err
+	}
+	head, err := json.Marshal(value)
+	return &message{kind: kind, head: head}, err
 }
 
 func writeMessage(w io.Writer, m *message) error {

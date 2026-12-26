@@ -1,5 +1,5 @@
 import { t } from './strings'
-import type { Character, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, Template, TemplateEdit, User } from './types'
+import type { Calculation, Character, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, Template, TemplateEdit, User } from './types'
 
 export class ApiError extends Error {
   constructor(readonly code: string, readonly field = '') {
@@ -67,6 +67,11 @@ export const api = {
   /** Returns what there is to decide about the library item the edit takes, given the answers so far. */
   parts: (id: number, edit: Edit & { op: 'take' }) => post<Part[]>(`/characters/${id}/parts`, edit),
   template: (id: number, edit: TemplateEdit) => post<Template>(`/characters/${id}/template`, edit),
+  /** Inputs left out are taken from the character. */
+  calculate: (id: number, calculator: string, inputs: Record<string, string>) =>
+    post<Calculation>(`/characters/${id}/calculate`, { calculator, inputs }),
+  exportTemplates: () => request<string[]>('GET', '/export-templates'),
+  exportURL: (id: number, template: string) => `/api/characters/${id}/export?${new URLSearchParams({ template })}`,
   upload: (file: File) => request<Character>('POST', '/characters', file),
   remove: (id: number) => request<void>('DELETE', `/characters/${id}`),
   fileURL: (id: number) => `/api/characters/${id}/file`,

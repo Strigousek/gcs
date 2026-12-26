@@ -4,6 +4,8 @@ import type { Editor } from './editor'
 import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs, toggleOption } from './forms'
 import { LibraryDialog } from './LibraryDialog'
 import { t } from './strings'
+import { Calculators } from './Calculators'
+import { ExportDialog } from './ExportDialog'
 import { TemplateDialog } from './TemplateDialog'
 import type { Edit, FieldValue, Item, ListName, Option, Sheet } from './types'
 import { Form } from './ui'
@@ -14,6 +16,8 @@ export type FormTarget =
   | { type: 'new'; list: ListName; container: boolean }
   | { type: 'library'; list: ListName }
   | { type: 'template' }
+  | { type: 'calculators' }
+  | { type: 'export' }
   | { type: 'profile' }
   | { type: 'points' }
 
@@ -25,6 +29,8 @@ export function EditDialog(props: { target: FormTarget; sheet: Sheet; editor: Ed
     case 'profile': return <ProfileForm sheet={initial} editor={editor} onClose={onClose} />
     case 'library': return <LibraryDialog list={target.list} sheet={sheet} editor={editor} onClose={onClose} />
     case 'template': return <TemplateDialog sheet={sheet} editor={editor} onClose={onClose} />
+    case 'calculators': return <Calculators id={editor.id} onClose={onClose} />
+    case 'export': return <ExportDialog id={editor.id} onClose={onClose} />
     case 'points': return <PointsForm editor={editor} onClose={onClose} />
     default: return <ItemForm target={target} sheet={initial} editor={editor} onClose={onClose} />
   }

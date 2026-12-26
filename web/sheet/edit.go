@@ -36,6 +36,8 @@ const (
 	CodeNotInLibrary = "not_in_library"
 	// CodeUndecided is for a library item with a modifier choice that must be, but was not, made.
 	CodeUndecided = "undecided"
+	// CodeBadDice is for a text that is not dice, such as 2d+1.
+	CodeBadDice = "bad_dice"
 	// CodeUnmet is for a template with a choice that was not made as it asks to be.
 	CodeUnmet = "unmet"
 )

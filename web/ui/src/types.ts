@@ -327,6 +327,14 @@ export interface TemplateRow {
   children?: TemplateRow[]
 }
 
+/** What a calculator came to, with the inputs it used. Mirrors web/sheet/calculate.go. */
+export interface Calculation {
+  inputs: { key: string; kind: 'number' | 'weight' | 'dice' | 'check' | 'choice'; value: string; options?: string[] }[]
+  results: { key: string; value: string }[]
+  notes: string[]
+  hours?: { kind: string; condition: string; elapsed: string; total: string; fpChange: string; fpLeft: string }[]
+}
+
 export interface Question {
   key: string
   label: string

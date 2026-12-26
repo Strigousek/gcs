@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { api } from '../api'
 import { EditingContext } from '../controls'
 import { editorFor } from '../editor'
 import { EditDialog, type FormTarget } from '../ItemForm'
@@ -59,7 +58,6 @@ export function SheetPage({ id }: { id: number }) {
     <EditingContext value={{ editor, full, open: setForm }}>
       <SheetView
         sheet={sheet}
-        fileURL={api.fileURL(id)}
         tools={(
           <div className="tools">
             <span role="status" className="muted">{saving ? t.saving : character.canUndo && !failures.length ? t.saved : ''}</span>

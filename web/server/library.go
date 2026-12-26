@@ -45,6 +45,11 @@ func (s *Server) getTemplate(w http.ResponseWriter, r *http.Request, user *store
 	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Template(r.Context(), file, body) })
 }
 
+// calculate responds with what a calculator comes to for the character.
+func (s *Server) calculate(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Calculate(r.Context(), file, body) })
+}
+
 // preview responds with what the function makes of the character file and the body of the request, which is an edit.
 func (s *Server) preview(w http.ResponseWriter, r *http.Request, user *store.User,
 	view func(file, body []byte) (any, error),

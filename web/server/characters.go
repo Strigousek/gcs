@@ -246,17 +246,45 @@ func (s *Server) downloadCharacter(w http.ResponseWriter, r *http.Request, user 
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
-		"filename": fileName(c.Name),
-	}))
-	if _, err = w.Write(file.Data); err != nil {
-		slog.Debug("unable to write file", "error", err)
-	}
+	writeFile(w, fileName(c.Name)+".gcs", file.Data)
 	return nil
 }
 
-// fileName returns a name for the character's file that is valid on every platform.
+// writeFile responds with a file to download.
+func writeFile(w http.ResponseWriter, name string, data []byte) {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	if _, err := w.Write(data); err != nil { //nolint:gosec // It is only ever downloaded
+		slog.Debug("unable to write file", "error", err)
+	}
+}
+
+func (s *Server) listExportTemplates(w http.ResponseWriter, _ *http.Request, _ *store.User) error {
+	names, err := s.engine.ExportTemplates()
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, names)
+}
+
+func (s *Server) exportCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	c, err := s.character(r, user)
+	if err != nil {
+		return err
+	}
+	file, err := s.store.CharacterFile(r.Context(), c.ID)
+	if err != nil {
+		return err
+	}
+	data, name, err := s.engine.Export(r.Context(), file.Data, r.FormValue("template"), fileName(c.Name))
+	if err != nil {
+		return sheetError(r, err)
+	}
+	writeFile(w, name, data)
+	return nil
+}
+
+// fileName returns a name for the character's file, without an extension, that is valid on every platform.
 func fileName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|`, r) {
@@ -271,7 +299,7 @@ func fileName(name string) string {
 	if runes := []rune(name); len(runes) > 100 {
 		name = string(runes[:100])
 	}
-	return name + ".gcs"
+	return name
 }
 
 func (s *Server) deleteCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {

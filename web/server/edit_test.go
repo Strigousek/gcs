@@ -83,6 +83,10 @@ func TestEditAndUndo(t *testing.T) {
 	renamed := player.open("POST", path+"/edits", `{"key":"c","edit":{"op":"profile","fields":{"name":"Zed"}}}`)
 	s.c.Equal("Zed", renamed.Character.Name)
 	s.c.Contains(player.do("GET", path+"/file", "").body, `"name": "Zed"`)
+	s.c.Contains(player.do("POST", path+"/calculate", `{"calculator":"jump"}`).body, `"highJump"`)
+	s.c.Equal("bad_number", player.do("POST", path+"/calculate", `{"calculator":"jump","inputs":{"runningStart":"x"}}`).errorCode())
+	s.c.Equal("not_in_library", player.do("GET", path+"/export?template=x", "").errorCode())
+	s.c.Equal("not_found", s.player(gm, "Other").do("GET", path+"/export?template=x", "").errorCode())
 }
 
 func TestEditIsNotRepeated(t *testing.T) {

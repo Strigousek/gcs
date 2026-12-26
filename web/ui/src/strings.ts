@@ -29,6 +29,7 @@ export const errors: Record<string, string> = {
   not_in_library: 'Tahle položka v knihovně není. Možná se knihovna mezitím aktualizovala, zkus ji vyhledat znovu.',
   undecided: 'U některé skupiny modifikátorů je potřeba vybrat jednu možnost.',
   unmet: 'Některé volby šablony ještě nejsou vybrané tak, jak mají být.',
+  bad_dice: 'Tohle nejsou kostky. Napiš třeba 6d, 2d+1 nebo 6dx2.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
 
@@ -182,6 +183,89 @@ export const t = {
     },
     total: (total: string) => `vybráno ${total}`,
   },
+  export: {
+    title: 'Tisk a export',
+    print: 'Vytisknout nebo uložit jako PDF',
+    file: 'Soubor pro desktopové GCS (.gcs)',
+    templates: 'Export podle šablony z knihovny',
+    none: 'V knihovně zatím žádné šablony pro export nejsou.',
+    close: 'Zavřít',
+  },
+  calculators: {
+    title: 'Kalkulačky',
+    choose: 'Kalkulačka',
+    names: {
+      jump: 'Skok', throw: 'Hod předmětem', hike: 'Pochod', fall: 'Pád', collision: 'Srážka', explosion: 'Výbuch',
+      area: 'Plošný útok a kužel', demolition: 'Trhavina', scatter: 'Odchylka při minutí',
+    } as Record<string, string>,
+    inputs: {
+      runningStart: 'Rozběh (yardy)', extraEffort: 'Postih za úsilí navíc', weight: 'Váha', st: 'ST pro hod',
+      strikingST: 'ST pro zranění', throwing: 'Dovednost Throwing', throwingArt: 'Dovednost Throwing Art', move: 'Pohyb',
+      fp: 'FP', fitness: 'Kondice', recoverEnergy: 'Kouzlo Recover Energy', terrain: 'Terén', weather: 'Počasí', heat: 'Teplo',
+      hours: 'Hodin pochodu za den', roadsCleared: 'Cesty jsou uklizené', skis: 'Na lyžích', skates: 'Na bruslích',
+      successfulRoll: 'Hod na Hiking (Skiing, Skating) vyšel', restMinutes: 'Odpočinek v půlce dne (minuty)',
+      restMeal: 'Při odpočinku se nají', restExtraFP: 'FP navíc při odpočinku', toCover: 'Kolik má ujít (míle nebo km)',
+      distance: 'Vzdálenost (yardy)', controlled: 'Hod na Acrobatics vyšel', surface: 'Na co dopadne',
+      gravity: 'Gravitace (G)', pressure: 'Tlak vzduchu (atm)', terminal: 'Mezní rychlost', hp: 'HP', angle: 'Jak se srazí',
+      own_hp: 'HP postavy', own_velocity: 'Rychlost postavy (yardy/s)', own_shape: 'Tvar postavy',
+      other_hp: 'HP druhého', other_velocity: 'Rychlost druhého (yardy/s)', other_shape: 'Tvar druhého',
+      blast: 'Zranění výbuchem (např. 6dx2)', fragments: 'Střepiny (např. 2d)', situation: 'Kde postava je',
+      environment: 'Prostředí', posture: 'Postoj', airburst: 'Výbuch ve vzduchu', dr: 'DR postavy', damage: 'Zranění',
+      form: 'Druh útoku', maxRange: 'Největší dosah (yardy)', maxWidth: 'Největší šířka (yardy)',
+      dissipates: 'Slábne se vzdáleností', htResisted: 'Odolává se hodem na HT', explosive: 'Trhavina', find: 'Co spočítat',
+      multiplier: 'Násobek (6d×n)', margin: 'O kolik hod nevyšel', squared: 'Umocnit (letící, podvodní nebo neviděný cíl)',
+    } as Record<string, string>,
+    options: {
+      none: 'Žádná', one: 'DX+1', two: 'DX+2 a lepší', average: 'Běžná', fit: 'Fit', veryFit: 'Very Fit',
+      skill15: 'Úroveň 15 a vyšší', skill20: 'Úroveň 20 a vyšší',
+      brokenGround: 'Rozbitý terén', deepSnow: 'Hluboký sníh', desert: 'Poušť', hardDesert: 'Poušť s tvrdým povrchem',
+      forest: 'Les', denseForest: 'Hustý les', lightForest: 'Řídký les', frozenLake: 'Zamrzlé jezero',
+      frozenRiver: 'Zamrzlá řeka', rollingHills: 'Mírné kopce', steepHills: 'Strmé kopce', jungle: 'Džungle', mountains: 'Hory',
+      mud: 'Bláto', plains: 'Rovina', cobblestone: 'Dlážděná cesta', dirtRoad: 'Prašná cesta', gravelRoad: 'Štěrková cesta',
+      pavedRoad: 'Silnice', sand: 'Písek', hardSand: 'Tvrdý písek', swamp: 'Bažina',
+      normal: 'Běžné', rain: 'Déšť', sleet: 'Déšť se sněhem', snow: 'Sníh', heavySnow: 'Husté sněžení',
+      temperate: 'Mírné', hot: 'Horko (+1 FP za hodinu)', hotArmored: 'Horko v plátové zbroji nebo kabátu (+2 FP za hodinu)',
+      blunt: 'Tupý', bullet: 'Jako střela', sharp: 'Ostrý', spiked: 'S bodci',
+      hard: 'Tvrdý povrch (zem, beton, zeď)', soft: 'Měkký povrch (listí, seno, bažina)',
+      elastic: 'Měkký a pružný (matrace, síť, airbag)', water: 'Voda',
+      spreadEagled: 'Člověk s roztaženýma rukama (60)', swanDive: 'Člověk střemhlav (100)', streamlined: 'Hutný předmět (200)',
+      headOn: 'Čelně', rearEnd: 'Zezadu', sideOn: 'Z boku, nebo druhý stojí',
+      caught: 'Opodál', struck: 'Zasažená přímo', threwSelf: 'Vrhla se na výbušninu', inside: 'Výbušnina je v ní',
+      air: 'Vzduch', underwater: 'Pod vodou', vacuum: 'Vakuum', standing: 'Stojí', crouching: 'Dřepí, klečí nebo sedí',
+      prone: 'Leží nebo se plazí', area: 'Plošný', cone: 'Kužel', blast: 'Sílu výbuchu z váhy', weight: 'Váhu pro sílu výbuchu',
+    } as Record<string, string>,
+    /** Options that mean something else for these inputs. */
+    inputOptions: {
+      throwing: { none: 'Žádná, nebo pod DX+1' },
+      throwingArt: { none: 'Žádná, nebo pod DX', zero: 'DX', one: 'DX+1 a lepší' },
+      recoverEnergy: { none: 'Neumí' },
+      terminal: { none: 'Neomezovat' },
+    } as Record<string, Record<string, string>>,
+    results: {
+      highJump: 'Do výšky', broadJump: 'Do dálky', distance: 'Dohodí', damage: 'Zranění', perDay: 'Za den ujde',
+      days: 'Dní na cestu', fpCost: 'Stojí FP', tiredAfter: 'Velmi unavená po hodinách', outAfter: 'Bez FP po hodinách',
+      unconsciousAfter: 'V bezvědomí po hodinách', velocity: 'Rychlost (yardy/s)', damageToOther: 'Zranění druhého',
+      damageToOwn: 'Zranění postavy', damageRange: 'Zranění', penetrating: 'Projde přes DR', blastRadius: 'Dosah výbuchu (yardy)',
+      divisor: 'Zranění se dělí', coverDR: 'DR, které dá ostatním', fragmentRadius: 'Dosah střepin (yardy)',
+      fragmentSkill: 'Střepiny útočí s dovedností', coneWidth: 'Šířka kužele (yardy)', htBonus: 'Bonus k hodu na HT',
+      explosiveWeight: 'Potřeba trhaviny', scatter: 'Odchylka (yardy)',
+    } as Record<string, string>,
+    notes: {
+      tooHeavy: 'Na hození je to moc těžké.', terminalReached: 'Pád dosáhl mezní rychlosti.',
+      vacuum: 'Ve vakuu žádná mezní rychlost není.', elastic: 'Pružný povrch dává DR navíc podle toho, co to je (BX431).',
+      water: 'Hod na Swimming nebo Acrobatics může pád do vody zmírnit (BX431).',
+      fallArmor: 'Proti pádu se zbroj počítá jako ohebná: za každých 5 zastavených bodů projde 1 bod zranění (BX431).',
+      ownCapped: 'Postava je pomalejší, takže nezraní víc než druhý.', otherCapped: 'Druhý nemůže zranit víc než postava.',
+      outOfBlast: 'Výbuch sem nedosáhne.', inside: 'Zásah životně důležitých orgánů bez DR.',
+      fragmentsHit: 'Střepina zasáhne automaticky.', outOfFragments: 'Střepiny sem nedoletí.',
+      halfExposed: 'Ležící postava ukazuje střepinám jen půlku trupu.', scatterCapped: 'Omezeno na půlku vzdálenosti k cíli.',
+      scatterDirection: 'Směr určí 1k6: 1 je směr útoku, každé další číslo o 60° po směru hodin.',
+    } as Record<string, string>,
+    hours: 'Hodinu po hodině',
+    hourCols: { elapsed: 'Hodina', total: 'Ušlo', fpChange: 'Změna FP', fpLeft: 'Zbývá FP', condition: 'Stav' },
+    conditions: { veryTired: 'Velmi unavená', exhausted: 'Vyčerpaná', unconscious: 'V bezvědomí' } as Record<string, string>,
+    hourKinds: { rest: 'Odpočinek', stop: 'Konec dne' } as Record<string, string>,
+  },
   addGroup: 'Přidat skupinu',
   addContainer: 'Přidat obal',
   newItem: 'Nová položka',
@@ -233,5 +317,6 @@ export const t = {
 /** Describes an error, naming the field to blame for it, if there is one. */
 export function errorText(code: string, field = ''): string {
   const text = errors[code] ?? errors.internal
-  return field in t.fields ? `${t.fields[field]}: ${text}` : text
+  const label = t.fields[field] ?? t.calculators.inputs[field]
+  return label ? `${label}: ${text}` : text
 }
