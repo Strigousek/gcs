@@ -61,7 +61,8 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	}
 	loaded, err := sheet.Load(data)
 	if err != nil {
-		slog.Info("rejected character file", "user", user.Name, "error", err)
+		reason, _, _ := strings.Cut(err.Error(), "\n") // The rest is a stack trace
+		slog.Info("rejected character file", "user", user.Name, "error", reason)
 		return fail(http.StatusUnprocessableEntity, "invalid_file")
 	}
 	id, err := s.store.AddCharacter(r.Context(), user.ID, loaded.Profile.Name, loaded.Points.Total, data)
