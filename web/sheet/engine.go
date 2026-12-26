@@ -45,8 +45,8 @@ type worker struct {
 	done    chan struct{} // Closed once the process has ended
 }
 
-// NewEngine creates an Engine that keeps the GCS settings in dataDir, takes library items from libraryDir and allows each file the given time and, on Linux
-// only, a worker the given bytes of memory. A memoryLimit of 0 is none.
+// NewEngine creates an Engine that keeps the GCS settings in dataDir, takes library items from libraryDir and allows
+// each file the given time and, on Linux only, a worker the given bytes of memory. A memoryLimit of 0 is none.
 func NewEngine(dataDir, libraryDir string, timeout time.Duration, memoryLimit uint64) *Engine {
 	return &Engine{
 		turn:        make(chan struct{}, 1),
@@ -90,6 +90,18 @@ func (e *Engine) Parts(ctx context.Context, data, change []byte) ([]*Part, error
 	var parts []*Part
 	err = json.Unmarshal(reply.head, &parts)
 	return parts, err
+}
+
+// Template returns what a template edit, in the JSON form the client sends it in, would do to the character in data. It
+// fails as Edit does.
+func (e *Engine) Template(ctx context.Context, data, change []byte) (*Template, error) {
+	reply, err := e.request(ctx, &message{kind: requestTemplate, head: change, body: data})
+	if err != nil {
+		return nil, err
+	}
+	var template Template
+	err = json.Unmarshal(reply.head, &template)
+	return &template, err
 }
 
 // Library returns everything in the library that can be put on a character.

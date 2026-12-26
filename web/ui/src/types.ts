@@ -240,7 +240,21 @@ export type Edit =
   | { op: 'delete'; list: ListName; id: string }
   | { op: 'shift'; list: ListName; id: string; delta: number }
   | { op: 'move'; list: ListName; id: string; to: ListName; parent: string }
+  | TemplateEdit
   | { op: 'take'; list: ListName; parent: string; file: string; id: string; answers: Answers }
+
+export interface TemplateEdit {
+  op: 'template'
+  file: string
+  /** The IDs of what was picked from the template's choices. */
+  picks: string[]
+  /** The IDs of what to leave out, of what the template would bring otherwise. */
+  skips: string[]
+  answers: Answers
+  /** Whether to apply it even if its choices are not made as they ask to be. */
+  force: boolean
+  replaceAncestry: boolean
+}
 
 /** What was decided about each part of a library item, by the part's ID. */
 export type Answers = Record<string, { fields: FieldChanges; names: Record<string, string> }>
@@ -259,7 +273,7 @@ export interface LibraryStatus {
 export interface LibraryItem {
   id: string
   file: string
-  list: ListName
+  list: ListName | 'templates'
   name: string
   group: string
   notes: string
@@ -281,6 +295,36 @@ export interface Part {
   container: boolean
   fields: Record<string, FieldValue>
   questions: Question[]
+}
+
+/** What applying a template would do, given what has been decided so far. */
+export interface Template {
+  name: string
+  notes: string
+  points: string
+  body: string
+  /** The character's ancestries, if the template brings another. */
+  ancestry: string
+  sections: { list: ListName; rows: TemplateRow[] }[]
+  unmet: number
+  undecided: number
+}
+
+export interface TemplateRow {
+  id: string
+  name: string
+  notes: string
+  cost: string
+  container: boolean
+  /** Whether it is up to the user to pick it. */
+  option: boolean
+  picked: boolean
+  skipped: boolean
+  /** Whether one of its modifiers has to be picked. */
+  undecided: boolean
+  choice?: { kind: 'count' | 'points' | 'value' | 'weight'; compare: string; target: string; total: string; met: boolean }
+  part?: Part
+  children?: TemplateRow[]
 }
 
 export interface Question {

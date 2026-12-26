@@ -37,6 +37,18 @@ func (s *Server) searchLibrary(w http.ResponseWriter, r *http.Request, _ *store.
 
 // getParts responds with what there is to decide before a library item can be put on the character.
 func (s *Server) getParts(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Parts(r.Context(), file, body) })
+}
+
+// getTemplate responds with what applying a template would do to the character.
+func (s *Server) getTemplate(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Template(r.Context(), file, body) })
+}
+
+// preview responds with what the function makes of the character file and the body of the request, which is an edit.
+func (s *Server) preview(w http.ResponseWriter, r *http.Request, user *store.User,
+	view func(file, body []byte) (any, error),
+) error {
 	c, err := s.character(r, user)
 	if err != nil {
 		return err
@@ -49,9 +61,9 @@ func (s *Server) getParts(w http.ResponseWriter, r *http.Request, user *store.Us
 	if err != nil {
 		return err
 	}
-	parts, err := s.engine.Parts(r.Context(), file.Data, body)
+	result, err := view(file.Data, body)
 	if err != nil {
 		return sheetError(r, err)
 	}
-	return writeJSON(w, http.StatusOK, parts)
+	return writeJSON(w, http.StatusOK, result)
 }

@@ -35,7 +35,9 @@ type game struct {
 	engine *sheet.Engine
 	sheet  *sheet.Sheet
 	ids    map[string]string
-	data   []byte
+	// library is the directory withLibrary makes.
+	library string
+	data    []byte
 }
 
 func newGame(t *testing.T) *game {

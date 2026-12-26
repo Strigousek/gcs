@@ -36,6 +36,8 @@ const (
 	CodeNotInLibrary = "not_in_library"
 	// CodeUndecided is for a library item with a modifier choice that must be, but was not, made.
 	CodeUndecided = "undecided"
+	// CodeUnmet is for a template with a choice that was not made as it asks to be.
+	CodeUnmet = "unmet"
 )
 
 // EditError is returned for an edit that can't be made. Field names the field to blame, if any.
@@ -64,8 +66,14 @@ type edit struct {
 	Field     string                     `json:"field"`
 	File      string                     `json:"file"` // Of the library
 	Reason    string                     `json:"reason"`
+	Picks     []string                   `json:"picks"` // The IDs of what was picked from a template
 	Delta     int                        `json:"delta"`
+	Skips     []string                   `json:"skips"` // The IDs of what to leave out of a template
 	Container bool                       `json:"container"`
+	// Force applies a template even if its choices are not made as they ask to be.
+	Force bool `json:"force"`
+	// ReplaceAncestry disables the ancestries on the sheet if the template brings one.
+	ReplaceAncestry bool `json:"replaceAncestry"`
 }
 
 // The lists of a sheet.
@@ -157,6 +165,8 @@ func (c *edit) apply(e *gurps.Entity) error {
 		return setFields(profileFields(e), c.Fields)
 	case "points":
 		return c.addPoints(e)
+	case opTemplate:
+		return c.applyTemplate(e)
 	}
 	switch c.List {
 	case listTraits:

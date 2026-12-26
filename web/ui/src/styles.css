@@ -114,6 +114,14 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .part + .part { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .part h3 { margin: 0 0 0.5rem; font-size: 1.0625rem; }
 .part .fields + .fields:not(:empty) { margin-top: 0.75rem; }
+dialog section { margin: 1rem 0; }
+.template h3 { margin: 0 0 0.25rem; font-size: 1.15rem; }
+.template p { margin: 0.2rem 0; }
+.template ul { margin: 0; padding: 0; list-style: none; }
+.template ul ul { padding-inline-start: 1.1rem; border-inline-start: 1px solid var(--line); }
+.template .check { padding: 0.15rem 0; }
+.template summary { width: fit-content; color: var(--accent); cursor: pointer; }
+.template .part { margin: 0.25rem 0 0.75rem; }
 label.narrow { max-width: 22rem; }
 
 .heading { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; margin-bottom: 1.25rem; }

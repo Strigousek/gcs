@@ -9,7 +9,7 @@ import type { Attribute, Equipment, Item, ListName, Modifier, Sheet, Weapon } fr
 const dateFormat = new Intl.DateTimeFormat('cs', { dateStyle: 'medium' })
 
 export function SheetView({ sheet, fileURL, tools }: { sheet: Sheet; fileURL: string; tools: ReactNode }) {
-  const { full } = useEditing()
+  const { full, open } = useEditing()
   const c = t.cols
   const points = { label: t.points, value: (row: Item & { points: string }) => row.points }
   const sections: [id: string, label: string, content: ReactNode][] = [
@@ -120,6 +120,7 @@ export function SheetView({ sheet, fileURL, tools }: { sheet: Sheet; fileURL: st
             {[profile.title, profile.player, `${t.points} ${sheet.points.total}`].filter(Boolean).join(' · ')}
           </p>
         </div>
+        {full && <button type="button" onClick={() => open({ type: 'template' })}>{t.template.use}</button>}
         <a href={fileURL} download className="button">{t.download}</a>
       </div>
       <div className="toolbar">

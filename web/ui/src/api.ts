@@ -1,5 +1,5 @@
 import { t } from './strings'
-import type { Character, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, User } from './types'
+import type { Character, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, Template, TemplateEdit, User } from './types'
 
 export class ApiError extends Error {
   constructor(readonly code: string, readonly field = '') {
@@ -66,6 +66,7 @@ export const api = {
     request<{ items: LibraryItem[]; total: number }>('GET', `/library/items?${new URLSearchParams({ list, q, book })}`),
   /** Returns what there is to decide about the library item the edit takes, given the answers so far. */
   parts: (id: number, edit: Edit & { op: 'take' }) => post<Part[]>(`/characters/${id}/parts`, edit),
+  template: (id: number, edit: TemplateEdit) => post<Template>(`/characters/${id}/template`, edit),
   upload: (file: File) => request<Character>('POST', '/characters', file),
   remove: (id: number) => request<void>('DELETE', `/characters/${id}`),
   fileURL: (id: number) => `/api/characters/${id}/file`,

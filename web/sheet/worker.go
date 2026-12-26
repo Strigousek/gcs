@@ -34,11 +34,12 @@ const (
 
 // The kinds of requests. Those that change a character are answered with its file as well.
 const (
-	requestLoad    = 'L' // The head is empty and the body is a character file
-	requestEdit    = 'E' // The head is an edit and the body is a character file
-	requestNew     = 'N' // The head is a newRequest and the body is empty
-	requestParts   = 'P' // The head is a take edit and the body is a character file
-	requestLibrary = 'B' // Both are empty
+	requestLoad     = 'L' // The head is empty and the body is a character file
+	requestEdit     = 'E' // The head is an edit and the body is a character file
+	requestNew      = 'N' // The head is a newRequest and the body is empty
+	requestParts    = 'P' // The head is a take edit and the body is a character file
+	requestTemplate = 'T' // The head is a template edit and the body is a character file
+	requestLibrary  = 'B' // Both are empty
 )
 
 // The kinds of replies.
@@ -48,6 +49,7 @@ const (
 	replyInvalid  = 'I' // The head says what is wrong with the file
 	replyRejected = 'E' // The head is an EditError
 	replyParts    = 'P' // The head is a list of Parts
+	replyTemplate = 'T' // The head is a Template
 	replyLibrary  = 'B' // The head is a list of LibraryItems
 )
 
@@ -156,7 +158,7 @@ func handle(request *message) (reply *message, err error) {
 	} else if e, err = parse(request.body); err != nil {
 		return nil, err
 	}
-	if request.kind == requestEdit || request.kind == requestParts {
+	if request.kind == requestEdit || request.kind == requestParts || request.kind == requestTemplate {
 		var change edit
 		if json.Unmarshal(request.head, &change) != nil {
 			return nil, &EditError{Code: CodeBadEdit}
@@ -168,6 +170,15 @@ func handle(request *message) (reply *message, err error) {
 			}
 			reply = &message{kind: replyParts}
 			reply.head, err = json.Marshal(parts)
+			return reply, err
+		}
+		if request.kind == requestTemplate {
+			template, templateErr := change.viewTemplate(e)
+			if templateErr != nil {
+				return nil, templateErr
+			}
+			reply = &message{kind: replyTemplate}
+			reply.head, err = json.Marshal(template)
 			return reply, err
 		}
 		if changed, err = apply(e, &change); err != nil {

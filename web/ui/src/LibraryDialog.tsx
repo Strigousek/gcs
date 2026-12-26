@@ -170,7 +170,7 @@ function isToDecide(name: string, isMain: boolean, fields: Values): boolean {
   return isMain && fieldsToDecide.includes(name)
 }
 
-function Answer({ question, value, onChange }: { question: Question; value: string; onChange: (value: string) => void }) {
+export function Answer({ question, value, onChange }: { question: Question; value: string; onChange: (value: string) => void }) {
   const { label, tip, options, freeForm, required } = question
   const listID = useId()
   return (

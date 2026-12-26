@@ -133,6 +133,7 @@ func New(ctx context.Context, st *store.Store, engine *sheet.Engine, lib *librar
 	private("GET /api/characters/{id}/file", s.downloadCharacter)
 	private("DELETE /api/characters/{id}", s.deleteCharacter)
 	private("POST /api/characters/{id}/parts", s.getParts)
+	private("POST /api/characters/{id}/template", s.getTemplate)
 	private("GET /api/library", s.getLibrary)
 	private("GET /api/library/items", s.searchLibrary)
 	gmOnly("POST /api/library/update", s.updateLibrary)

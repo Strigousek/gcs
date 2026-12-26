@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorCode } from './api'
 import { t } from './strings'
-import type { LibraryItem, LibraryStatus, ListName } from './types'
+import type { LibraryItem, LibraryStatus } from './types'
 import { ErrorMessage, useLoad } from './ui'
 
 const typingPause = 200
@@ -33,7 +33,7 @@ export function LibraryState({ library }: { library: LibraryStatus }) {
 }
 
 /** Finds items of a list in the library. Without onPick, it only shows them. */
-export function LibrarySearch({ list, onPick }: { list: ListName; onPick?: (item: LibraryItem) => void }) {
+export function LibrarySearch({ list, onPick }: { list: LibraryItem['list']; onPick?: (item: LibraryItem) => void }) {
   const { library, error: libraryError } = useLibrary()
   const [query, setQuery] = useState('')
   const [book, setBook] = useState('')
@@ -84,7 +84,7 @@ export function LibrarySearch({ list, onPick }: { list: ListName; onPick?: (item
         </label>
       </div>
       <ErrorMessage code={error} />
-      {!wanted && <p className="muted">{t.library.hint}</p>}
+      {!wanted && <p className="muted">{list === 'templates' ? t.template.hint : t.library.hint}</p>}
       {found && (
         <>
           <p className="muted" role="status">{t.library.found(found.items.length, found.total)}</p>
@@ -97,7 +97,7 @@ export function LibrarySearch({ list, onPick }: { list: ListName; onPick?: (item
                 {item.container && <span className="tag">{t.library.group}</span>}
                 <span className="facts">{facts(item).join(' · ')}</span>
                 {item.notes && <p>{item.notes}</p>}
-                <p>{[item.file.replace(/\.\w+$/, '').replaceAll('/', ' / '), item.group, item.pageRef].filter(Boolean).join(' · ')}</p>
+                <p>{[(list === 'templates' ? item.file.replace(/\/[^/]*$/, '') : item.file.replace(/\.\w+$/, '')).replaceAll('/', ' / '), item.group, item.pageRef].filter(Boolean).join(' · ')}</p>
               </li>
             ))}
           </ul>

@@ -28,6 +28,7 @@ export const errors: Record<string, string> = {
   read_only: 'Tuhle položku přidává jiná položka deníku, takže nejde upravit samostatně.',
   not_in_library: 'Tahle položka v knihovně není. Možná se knihovna mezitím aktualizovala, zkus ji vyhledat znovu.',
   undecided: 'U některé skupiny modifikátorů je potřeba vybrat jednu možnost.',
+  unmet: 'Některé volby šablony ještě nejsou vybrané tak, jak mají být.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
 
@@ -162,6 +163,24 @@ export const t = {
     size: (items: number) => `Položek: ${items.toLocaleString('cs')}.`,
     updated: (date: string) => `Stažená ${date}.`,
     update: 'Aktualizovat knihovnu',
+  },
+  template: {
+    many: 'Šablony',
+    use: 'Použít šablonu',
+    hint: 'Napiš název, třeba Barbarian nebo Elf, nebo vyber knihu.',
+    apply: 'Použít šablonu',
+    applyAnyway: 'Použít i tak',
+    points: (points: string) => `Šablona přidá položky za ${points} b. Co nechceš, odškrtni.`,
+    body: (name: string) => `Tělo postavy se změní na: ${name}.`,
+    ancestry: (names: string) => `Vypnout dosavadní rasu (${names})`,
+    unmet: (count: number) => `Zbývá dokončit volby: ${count}.`,
+    undecided: (count: number) => `Položky, u kterých je potřeba vybrat modifikátor: ${count}.`,
+    rule: (kind: string, compare: string, target: string) => {
+      if (!compare) return 'Vyber cokoli'
+      const what = kind === 'points' ? `${target} b.` : kind === 'count' ? target : `${target} (${kind === 'value' ? 'cena' : 'váha'})`
+      return `Vyber ${({ at_least: 'aspoň ', at_most: 'nejvýš ', is_not: 'cokoli kromě ' } as Record<string, string>)[compare] ?? ''}${what}`
+    },
+    total: (total: string) => `vybráno ${total}`,
   },
   addGroup: 'Přidat skupinu',
   addContainer: 'Přidat obal',

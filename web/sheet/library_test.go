@@ -25,6 +25,7 @@ import (
 // withLibrary gives the game a library. The items of its files are known to edits by their names.
 func (g *game) withLibrary() {
 	dir := g.t.TempDir()
+	g.library = dir
 	enemy := gurps.NewTrait(nil, nil, false)
 	enemy.Name = "Enemy (@who@)"
 	enemy.BasePoints = -fxp.Ten

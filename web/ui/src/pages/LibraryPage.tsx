@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { api } from '../api'
 import { LibrarySearch, LibraryState, useLibrary } from '../LibrarySearch'
 import { t } from '../strings'
-import type { ListName, User } from '../types'
+import type { LibraryItem, User } from '../types'
 import { Form, LoadState } from '../ui'
 
-const lists: ListName[] = ['traits', 'skills', 'spells', 'carried', 'notes']
+type List = LibraryItem['list']
+
+const lists: List[] = ['traits', 'skills', 'spells', 'carried', 'notes', 'templates']
 const dateFormat = new Intl.DateTimeFormat('cs', { dateStyle: 'medium' })
 
 /** Shows what is in the library, and lets the GM update it. */
 export function LibraryPage({ user }: { user: User }) {
   const { library, error, reload } = useLibrary()
-  const [list, setList] = useState<ListName>('traits')
+  const [list, setList] = useState<List>('traits')
   if (!library) return <main className="narrow"><LoadState error={error} reload={reload} /></main>
   const { busy, items, updated } = library
   return (
@@ -38,8 +40,8 @@ export function LibraryPage({ user }: { user: User }) {
       )}
       <label className="field narrow">
         <span>{t.library.list}</span>
-        <select value={list} onChange={(event) => setList(event.target.value as ListName)}>
-          {lists.map((name) => <option key={name} value={name}>{name === 'carried' ? t.equipment : t[name as 'traits']}</option>)}
+        <select value={list} onChange={(event) => setList(event.target.value as List)}>
+          {lists.map((name) => <option key={name} value={name}>{name === 'carried' ? t.equipment : name === 'templates' ? t.template.many : t[name as 'traits']}</option>)}
         </select>
       </label>
       {/* It starts over once there are items, or other ones. */}

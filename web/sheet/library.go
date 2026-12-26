@@ -167,6 +167,16 @@ func readLibrary() ([]*LibraryItem, error) {
 				item.PageRef = n.PageRef
 				item.Tags = n.Tags
 			})
+		case templatesExt:
+			// Not read until used, as there are many of them and all that would be shown is in the name.
+			base := path.Base(name)
+			found = []*LibraryItem{{
+				ID:   name,
+				File: name,
+				List: listTemplates,
+				Name: strings.TrimSuffix(base, path.Ext(base)),
+				Tags: []string{},
+			}}
 		}
 		if err != nil {
 			reason, _, _ := strings.Cut(err.Error(), "\n") // The rest is a stack trace
@@ -229,6 +239,11 @@ func taken[T gurps.Node[T]](c *edit, list *itemList[T]) (T, error) {
 		return none, &EditError{Code: CodeNotInLibrary}
 	}
 	item := original.Clone(gurps.LibraryFile{}, list.owner, none, gurps.Copy)
+	return item, putAnswers(c, item, list)
+}
+
+// putAnswers puts the answers into the item and those inside it.
+func putAnswers[T gurps.Node[T]](c *edit, item T, list *itemList[T]) (err error) {
 	gurps.Traverse(func(row T) bool {
 		given := c.Answers[string(row.ID())]
 		if given == nil {
@@ -247,11 +262,16 @@ func taken[T gurps.Node[T]](c *edit, list *itemList[T]) (T, error) {
 		row.ApplyNameableKeys(values)
 		return false
 	}, false, false, item)
-	return item, err
+	return err
+}
+
+// validLibraryFile returns whether the name is that of a file in the library with the extension.
+func validLibraryFile(name, ext string) bool {
+	return fs.ValidPath(name) && strings.EqualFold(path.Ext(name), ext)
 }
 
 func libraryRows[T gurps.Node[T]](name string, list *itemList[T]) ([]T, error) {
-	if !fs.ValidPath(name) || !strings.EqualFold(path.Ext(name), list.ext) {
+	if !validLibraryFile(name, list.ext) {
 		return nil, &EditError{Code: CodeNotInLibrary}
 	}
 	info, err := os.Stat(filepath.Join(libraryDir, filepath.FromSlash(name)))
@@ -380,25 +400,15 @@ func take[T gurps.Node[T]](c *edit, list *itemList[T]) error {
 	if err != nil {
 		return err
 	}
-	undecided := false
+	open := false
 	gurps.Traverse(func(row T) bool {
-		switch one := any(row).(type) {
-		case *gurps.Trait:
-			undecided = len(gurps.UnresolvedModifierChoices(one.Modifiers...)) != 0
-		case *gurps.Equipment:
-			undecided = len(gurps.UnresolvedModifierChoices(one.Modifiers...)) != 0
-		}
-		return undecided
+		open = undecided(row)
+		return open
 	}, false, false, item)
-	if undecided {
+	if open {
 		return &EditError{Code: CodeUndecided, Field: fieldModifiers}
 	}
-	item = item.Clone(gurps.LibraryFile{Library: libraryKey, Path: c.File}, list.owner, parent, gurps.Reference)
-	gurps.ClearTemplatePickerData(item)
-	gurps.ClearPreconfigured(item)
-	if list.arriving != nil {
-		list.arriving(item)
-	}
+	item = libraryCopy(item, list, parent, c.File)
 	if list.merge != nil && !item.Container() && list.merge(list.get(), item) {
 		return nil
 	}
@@ -407,6 +417,29 @@ func take[T gurps.Node[T]](c *edit, list *itemList[T]) error {
 		list.received(item)
 	}
 	return nil
+}
+
+// undecided returns whether the item has a modifier choice that must be, but was not, made.
+func undecided(item any) bool {
+	switch one := item.(type) {
+	case *gurps.Trait:
+		return len(gurps.UnresolvedModifierChoices(one.Modifiers...)) != 0
+	case *gurps.Equipment:
+		return len(gurps.UnresolvedModifierChoices(one.Modifiers...)) != 0
+	default:
+		return false
+	}
+}
+
+// libraryCopy returns a copy of the item, which is from the file of the library, that is ready to be put in the list.
+func libraryCopy[T gurps.Node[T]](item T, list *itemList[T], parent T, file string) T {
+	item = item.Clone(gurps.LibraryFile{Library: libraryKey, Path: file}, list.owner, parent, gurps.Reference)
+	gurps.ClearTemplatePickerData(item)
+	gurps.ClearPreconfigured(item)
+	if list.arriving != nil {
+		list.arriving(item)
+	}
+	return item
 }
 
 // learnable is a skill or a spell.
