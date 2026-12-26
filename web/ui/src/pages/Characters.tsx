@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { api, errorCode } from '../api'
-import { Link } from '../router'
+import { Dialog } from '../ItemForm'
+import { Link, navigate } from '../router'
 import { errorText, t } from '../strings'
 import type { Character, User } from '../types'
-import { ErrorMessage, LoadState, useLoad } from '../ui'
+import { ErrorMessage, Field, Form, LoadState, useLoad } from '../ui'
 
 const dateFormat = new Intl.DateTimeFormat('cs', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -11,6 +12,7 @@ export function Characters({ user }: { user: User }) {
   const { data, error, reload } = useLoad(api.characters)
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [failures, setFailures] = useState<string[]>([])
 
   async function upload(files: File[]) {
@@ -45,7 +47,8 @@ export function Characters({ user }: { user: User }) {
     <main>
       <div className="heading">
         <h1 className="grow">{t.characters}</h1>
-        <button type="button" className="primary" disabled={busy} onClick={() => input.current?.click()}>
+        <button type="button" className="primary" onClick={() => setCreating(true)}>{t.newCharacter}</button>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? t.uploading : t.upload}
         </button>
         {/* No accept attribute: phones that do not know the extension would not let the files be picked. */}
@@ -61,6 +64,7 @@ export function Characters({ user }: { user: User }) {
           }}
         />
       </div>
+      {creating && <NewCharacter onClose={() => setCreating(false)} />}
       {failures.map((failure) => <p key={failure} className="error" role="alert">{failure}</p>)}
       {!data ? <LoadState error={error} reload={reload} /> : (
         <>
@@ -84,5 +88,22 @@ export function Characters({ user }: { user: User }) {
         </>
       )}
     </main>
+  )
+}
+
+function NewCharacter({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('')
+  const [points, setPoints] = useState('150')
+  return (
+    <Dialog title={t.newCharacter} onClose={onClose}>
+      <Form
+        submit={async () => navigate(`/characters/${(await api.newCharacter(name, points)).id}`)}
+        label={t.create}
+        onCancel={onClose}
+      >
+        <Field label={t.name} value={name} onChange={setName} />
+        <Field label={t.initialPoints} value={points} onChange={setPoints} />
+      </Form>
+    </Dialog>
   )
 }

@@ -1,4 +1,4 @@
-// These mirror the JSON of web/sheet/build.go and web/store/store.go.
+// These mirror the JSON of web/sheet and web/store/store.go.
 
 export interface User {
   id: number
@@ -18,6 +18,14 @@ export interface Character {
   name: string
   points: string
   updatedAt: string
+  version: number
+  canUndo: boolean
+  canRedo: boolean
+}
+
+export interface Opened {
+  character: Character
+  sheet: Sheet
 }
 
 export interface Profile {
@@ -61,6 +69,10 @@ export interface Attribute {
   points: string
   state?: string
   stateTip?: string
+  /** The maximum is only worked out from other attributes. */
+  fixed: boolean
+  /** A pool that counts up from its maximum, rather than down. */
+  increasing: boolean
 }
 
 export interface Lift {
@@ -121,6 +133,17 @@ export interface Ranged extends Weapon {
   recoil: string
 }
 
+/** A modifier of a trait or a piece of equipment. */
+export interface Option {
+  id: string
+  name: string
+  depth: number
+  container: boolean
+  enabled: boolean
+}
+
+export type FieldValue = string | number | boolean | Option[]
+
 export interface Item {
   id: string
   depth: number
@@ -131,6 +154,8 @@ export interface Item {
   problem: string
   pageRef: string
   tags: string[]
+  /** What can be edited, or missing if another item put this one on the sheet. */
+  fields?: Record<string, FieldValue>
 }
 
 export interface Trait extends Item {
@@ -193,4 +218,23 @@ export interface Sheet {
   carriedValue: string
   otherValue: string
   notes: Item[]
+  pointsRecord: { when: string; points: string; reason: string }[]
+  skillAttributes: { id: string; name: string }[]
 }
+
+export type ListName = 'traits' | 'skills' | 'spells' | 'carried' | 'other' | 'notes'
+
+export type FieldChanges = Record<string, string | number | boolean | Record<string, boolean>>
+
+/** A single change to a character. Mirrors the edit in web/sheet/edit.go. */
+export type Edit =
+  | { op: 'pool'; id: string; delta: number }
+  | { op: 'pool' | 'attribute'; id: string; value: string }
+  | { op: 'profile'; fields: FieldChanges }
+  | { op: 'points'; value: string; reason: string }
+  | { op: 'edit'; list: ListName; id: string; fields: FieldChanges }
+  | { op: 'adjust'; list: ListName; id: string; field: string; delta: number }
+  | { op: 'add'; list: ListName; parent: string; container: boolean; fields: FieldChanges }
+  | { op: 'delete'; list: ListName; id: string }
+  | { op: 'shift'; list: ListName; id: string; delta: number }
+  | { op: 'move'; list: ListName; id: string; to: ListName; parent: string }

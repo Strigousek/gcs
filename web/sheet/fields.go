@@ -279,7 +279,7 @@ func skillFields(s *gurps.Skill, d *gurps.SkillEditData) []field {
 		text("specialization", &d.Specialization),
 		text("optionalSpecialization", &d.OptionalSpecialization),
 		optionalText("techLevel", &d.TechLevel),
-		number("points", &d.Points, 0, fxp.MaxBasePoints))
+		number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints))
 	if s.IsTechnique() {
 		return append(fields, difficultyLevel(&d.Difficulty.Difficulty, difficulty.TechniqueLevels))
 	}
@@ -293,7 +293,7 @@ func spellFields(s *gurps.Spell, d *gurps.SpellEditData) []field {
 	}
 	fields = append(fields,
 		optionalText("techLevel", &d.TechLevel),
-		number("points", &d.Points, 0, fxp.MaxBasePoints),
+		number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints),
 		tags("colleges", &d.College),
 		text("class", &d.Class),
 		text("powerSource", &d.PowerSource),
@@ -408,8 +408,11 @@ var leadingNumber = regexp.MustCompile(`^([-+]?)(\d+),(\d+)(\D.*)?$`)
 func normalizeNumber(value string) string {
 	value = strings.TrimSpace(strings.ReplaceAll(value, "\u2212", "-"))
 	parts := leadingNumber.FindStringSubmatch(value)
-	if parts == nil || (len(parts[3]) == 3 && len(parts[2]) <= 3 && parts[2][0] != '0') ||
-		strings.HasPrefix(parts[4], ",") || strings.HasPrefix(parts[4], ".") {
+	if len(parts) == 0 {
+		return value
+	}
+	thousands := len(parts[3]) == 3 && len(parts[2]) <= 3 && parts[2][0] != '0'
+	if thousands || strings.HasPrefix(parts[4], ",") || strings.HasPrefix(parts[4], ".") {
 		return value
 	}
 	return parts[1] + parts[2] + "." + parts[3] + parts[4]

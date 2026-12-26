@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { App } from './App'
+import { EditingContext } from './controls'
+import { Editor } from './editor'
 import { ItemTable } from './Table'
 import { errors, errorText, t } from './strings'
 import { visibleRows } from './tree'
@@ -60,7 +62,11 @@ test('collapsing hides everything inside a container and nothing else', () => {
 })
 
 test('a container collapses on click', () => {
-  render(<ItemTable caption="x" rows={rows} columns={[]} />)
+  render(
+    <EditingContext value={{ editor: new Editor(1), full: false, open: () => {} }}>
+      <ItemTable list="skills" caption="x" rows={rows} columns={[]} />
+    </EditingContext>,
+  )
   fireEvent.click(screen.getByRole('button', { name: `${t.collapse}: a` }))
   expect(screen.queryByText('b')).toBeNull()
   expect(screen.getByText('e')).toBeTruthy()
@@ -75,8 +81,9 @@ test('every error code the server sends has a text', () => {
   const codes = [
     ...source.matchAll(/fail\(http\.\w+, "(\w+)"\)/g),
     ...source.matchAll(/\n\tcode\w+\s+= "(\w+)"/g),
+    ...readFileSync('../sheet/edit.go', 'utf8').matchAll(/\n\tCode\w+\s+= "(\w+)"/g),
   ].map((match) => match[1])
-  expect(codes.length).toBeGreaterThan(12)
+  expect(codes.length).toBeGreaterThan(22)
   for (const code of codes) expect(errors, code).toHaveProperty(code)
   expect(errorText('unknown')).toBe(errors.internal)
 })

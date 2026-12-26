@@ -414,6 +414,7 @@ func TestNew(t *testing.T) {
 	c.NoError(err)
 	c.Equal(toJSON(c, loaded), toJSON(c, s))
 	_, _, err = engine.New(t.Context(), "", "", "x", "")
-	_, ok := errors.AsType[*sheet.EditError](err)
+	rejected, ok := errors.AsType[*sheet.EditError](err)
 	c.True(ok, err)
+	c.Equal("points", rejected.Field)
 }

@@ -104,9 +104,9 @@ func TestInvalidEditsChangeNothing(t *testing.T) {
 	for body, want := range map[string]string{
 		"":                       "invalid_request",
 		`{"edit":{"op":"pool"}}`: "invalid_request",
-		`{"key":"` + strings.Repeat("x", 65) + `","edit":{}}`:              "invalid_request",
+		`{"key":"` + strings.Repeat("x", 65) + `","edit":{}}`: "invalid_request",
 		`{"key":"a"}`: "bad_edit",
-		`{"key":"a","edit":{"op":"pool","id":"x","delta":1}}`:              "gone",
+		`{"key":"a","edit":{"op":"pool","id":"x","delta":1}}`:            "gone",
 		`{"key":"a","edit":{"op":"profile","fields":{"height":"tall"}}}`: "bad_length",
 	} {
 		s.c.Equal(want, gm.do("POST", path+"/edits", body).errorCode(), body)

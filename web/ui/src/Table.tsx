@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from 'react'
 import Markdown from 'react-markdown'
+import { ItemName } from './controls'
 import { t } from './strings'
-import type { Item } from './types'
+import type { Item, ListName } from './types'
 import { visibleRows } from './tree'
 
 export interface Column<T> {
@@ -61,6 +62,7 @@ function cellClass(text: boolean | undefined, empty: boolean): string {
 
 /** A table of a sheet's items, whose containers can be collapsed. */
 export function ItemTable<T extends Item>(props: {
+  list: ListName
   caption: string
   rows: T[]
   columns: Column<T>[]
@@ -93,7 +95,7 @@ export function ItemTable<T extends Item>(props: {
               />
             )}
             <div>
-              <span className="name">{row.name}</span>
+              <ItemName list={props.list} row={row} />
               {props.extra?.(row)}
               {row.modifiers && <p>{row.modifiers}</p>}
               {row.notes && <div className="markdown"><Markdown>{row.notes}</Markdown></div>}

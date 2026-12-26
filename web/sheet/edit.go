@@ -71,11 +71,13 @@ const (
 	listNotes   = "notes"
 )
 
+const fieldPoints = "points"
+
 // newCharacter creates a character that has been given only a name, a player and points.
 func newCharacter(name, player, points, reason string) (*gurps.Entity, error) {
 	amount, code := parseNumber(points, -fxp.MaxBasePoints, fxp.MaxBasePoints)
 	if code != "" {
-		return nil, &EditError{Code: code, Field: "points"}
+		return nil, &EditError{Code: code, Field: fieldPoints}
 	}
 	e := gurps.NewEntity()
 	techLevel := e.Profile.TechLevel
@@ -349,7 +351,7 @@ func spellList(e *gurps.Entity) *itemList[*gurps.Spell] {
 }
 
 func adjustPoints(item gurps.RawPointsAdjuster, field string, delta int) bool {
-	if field != "points" || item.Container() {
+	if field != fieldPoints || item.Container() {
 		return false
 	}
 	item.SetRawPoints(step(item.RawPoints(), delta))

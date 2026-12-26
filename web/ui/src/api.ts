@@ -1,7 +1,8 @@
-import type { Character, Session, Sheet, User } from './types'
+import { t } from './strings'
+import type { Character, Edit, Opened, Session, User } from './types'
 
 export class ApiError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly field = '') {
     super(code)
   }
 }
@@ -26,13 +27,16 @@ async function request<T>(method: string, path: string, body?: BodyInit): Promis
     return (text ? JSON.parse(text) : undefined) as T
   }
   let code = 'internal'
+  let field = ''
   try {
-    code = JSON.parse(text).error ?? code
+    const body = JSON.parse(text)
+    code = body.error ?? code
+    field = body.field ?? ''
   } catch {
     // Something ahead of the server, such as a proxy, answered.
   }
   if (code === 'unauthorized') onUnauthorized()
-  throw new ApiError(code)
+  throw new ApiError(code, field)
 }
 
 const post = <T>(path: string, body: object) => request<T>('POST', path, JSON.stringify(body))
@@ -47,7 +51,15 @@ export const api = {
   addUser: (name: string, password: string) => post<User>('/users', { name, password }),
   resetPassword: (id: number, password: string) => post<void>(`/users/${id}/password`, { password }),
   characters: () => request<Character[]>('GET', '/characters'),
-  character: (id: number) => request<{ character: Character; sheet: Sheet }>('GET', `/characters/${id}`),
+  character: (id: number) => request<Opened>('GET', `/characters/${id}`),
+  /** Returns nothing if the character is still at the known version. */
+  refresh: (id: number, known: number) => request<Opened | undefined>('GET', `/characters/${id}?known=${known}`),
+  newCharacter: (name: string, points: string) =>
+    post<Character>('/characters/new', { name, points, reason: t.initialPoints }),
+  /** The key identifies the edit, so that sending it again after a lost response does not repeat it. */
+  edit: (id: number, key: string, edit: Edit) => post<Opened>(`/characters/${id}/edits`, { key, edit }),
+  undo: (id: number, version: number) => post<Opened>(`/characters/${id}/undo`, { version }),
+  redo: (id: number, version: number) => post<Opened>(`/characters/${id}/redo`, { version }),
   upload: (file: File) => request<Character>('POST', '/characters', file),
   remove: (id: number) => request<void>('DELETE', `/characters/${id}`),
   fileURL: (id: number) => `/api/characters/${id}/file`,

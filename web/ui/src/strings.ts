@@ -18,6 +18,14 @@ export const errors: Record<string, string> = {
   file_too_large: 'Soubor je větší než 20 MB.',
   invalid_file: 'Tohle není postava, kterou GCS umí načíst. Soubor může být poškozený nebo z jiné verze GCS.',
   file_too_costly: 'Výpočet téhle postavy trvá moc dlouho nebo potřebuje moc paměti. Nejspíš za to může skript v souboru.',
+  conflict: 'Postavu mezitím změnil někdo jiný. Teď vidíš poslední stav.',
+  bad_edit: 'Tahle změna u téhle položky nejde udělat.',
+  bad_number: 'Tohle není číslo, nebo je mimo povolený rozsah.',
+  bad_length: 'Tohle není délka. Zkus třeba 180 cm nebo 5 ft 11 in.',
+  bad_weight: 'Tohle není váha. Zkus třeba 80 kg nebo 175 lb.',
+  bad_value: 'Tohle není číslo ani skript, který dá číslo.',
+  gone: 'Tahle položka už na deníku není.',
+  read_only: 'Tuhle položku přidává jiná položka deníku, takže nejde upravit samostatně.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
 
@@ -38,11 +46,11 @@ export const t = {
   account: 'Účet',
   upload: 'Nahrát postavu',
   uploading: 'Nahrávám…',
-  noCharacters: 'Zatím tu není žádná postava. Nahraj soubor .gcs z desktopové aplikace.',
+  noCharacters: 'Zatím tu není žádná postava. Založ novou, nebo nahraj soubor .gcs z desktopové aplikace.',
   unnamed: 'Beze jména',
   owner: 'Hráč',
   points: 'Body',
-  updated: 'Nahráno',
+  updated: 'Změněno',
   download: 'Stáhnout .gcs',
   remove: 'Smazat',
   confirmRemove: (name: string) => `Smazat postavu ${name}? Nejde to vrátit.`,
@@ -89,6 +97,62 @@ export const t = {
   equipped: 'Nasazeno',
   problem: 'Nesplněné předpoklady',
 
+  newCharacter: 'Nová postava',
+  create: 'Vytvořit',
+  initialPoints: 'Počáteční body',
+  undo: 'Vrátit',
+  redo: 'Zopakovat',
+  edit: 'Upravit',
+  done: 'Hotovo',
+  saving: 'Ukládám…',
+  saved: 'Uloženo',
+  notSaved: (count: number) => (count === 1 ? 'Změna se neuložila.' : `Neuložené změny: ${count}.`),
+  sendAgain: 'Poslat znovu',
+  discard: 'Zahodit',
+  dismiss: 'Zavřít',
+  less: 'Ubrat',
+  more: 'Přidat',
+  currentValue: 'Aktuální hodnota',
+  maximumValue: 'Maximum',
+  moveUp: 'Posunout nahoru',
+  moveDown: 'Posunout dolů',
+  place: 'Umístění',
+  topLevel: 'Mimo skupiny',
+  editProfile: 'Upravit popis',
+  addPoints: 'Přidat body',
+  pointsAmount: 'Kolik bodů (záporné číslo ubírá)',
+  reason: 'Za co',
+  pointsRecord: 'Záznam bodů',
+  unknownAttribute: (id: string) => `Neznámý atribut (${id})`,
+
+  addItem: {
+    traits: 'Přidat výhodu nebo nevýhodu', skills: 'Přidat dovednost', spells: 'Přidat kouzlo',
+    carried: 'Přidat nesené vybavení', other: 'Přidat ostatní vybavení', notes: 'Přidat poznámku',
+  },
+  addGroup: 'Přidat skupinu',
+  addContainer: 'Přidat obal',
+  newItem: 'Nová položka',
+
+  fields: {
+    name: 'Název', notes: 'Poznámky', tags: 'Štítky, oddělené čárkou', pageRef: 'Strana v knize', text: 'Text',
+    userNotes: 'Vlastní poznámky', disabled: 'Vypnuto', selfControl: 'Sebeovládání', frequency: 'Četnost výskytu',
+    modifiers: 'Modifikátory', basePoints: 'Základní cena v bodech', canLevel: 'Má úrovně', levels: 'Úroveň',
+    pointsPerLevel: 'Cena za úroveň', roundDown: 'Zaokrouhlit cenu dolů', specialization: 'Specializace',
+    optionalSpecialization: 'Volitelná specializace', techLevel: 'Technologická úroveň (TL)', points: 'Body',
+    attribute: 'Atribut', difficulty: 'Obtížnost', colleges: 'Školy, oddělené čárkou', class: 'Třída',
+    powerSource: 'Zdroj síly', resist: 'Odolání', cost: 'Cena seslání', maintain: 'Cena udržení',
+    castingTime: 'Doba sesílání', duration: 'Trvání', prereqCount: 'Počet předpokladů', equipped: 'Nasazeno',
+    quantity: 'Počet', value: 'Cena za kus', weight: 'Váha', legalityClass: 'Třída legality (LC)',
+    maxUses: 'Nejvíc použití', uses: 'Zbývá použití', level: 'Úroveň', ratedST: 'Vlastní ST',
+    player: 'Hráč', title: 'Titul', organization: 'Organizace', religion: 'Náboženství', gender: 'Pohlaví',
+    age: 'Věk', birthday: 'Narozeniny', height: 'Výška', sizeModifier: 'Modifikátor velikosti (SM)', eyes: 'Oči',
+    hair: 'Vlasy', skin: 'Kůže', handedness: 'Dominantní ruka',
+  } as Record<string, string>,
+  difficulties: { e: 'Lehká (E)', a: 'Průměrná (A)', h: 'Těžká (H)', vh: 'Velmi těžká (VH)', w: 'Žolík (W)' },
+  selfControls: { 0: 'Není potřeba', 1: 'Nikdy neodolá' } as Record<number, string>,
+  frequencies: { 0: 'Neuvedeno', 18: 'Stále' } as Record<number, string>,
+  rollUnder: (n: number) => `${n} nebo méně`,
+
   cols: {
     level: 'Úroveň', maxLoad: 'Náklad', move: 'Pohyb', dodge: 'Úhyb', roll: 'Hod', where: 'Místo', penalty: 'Postih',
     dr: 'DR', name: 'Název', ref: 'Strana', relative: 'Relativně', difficulty: 'Obtížnost', cost: 'Cena',
@@ -113,6 +177,8 @@ export const t = {
   },
 } as const
 
-export function errorText(code: string): string {
-  return errors[code] ?? errors.internal
+/** Describes an error, naming the field to blame for it, if there is one. */
+export function errorText(code: string, field = ''): string {
+  const text = errors[code] ?? errors.internal
+  return field in t.fields ? `${t.fields[field]}: ${text}` : text
 }

@@ -1,8 +1,10 @@
 # GCS on the web
 
-A server that shows GCS character sheets in a browser, for one gaming group. It calculates with the same code as the
-desktop application and stores the same `.gcs` files, byte for byte. Players see their own characters; the GM sees
-everyone's.
+A server for playing with and editing GCS character sheets in a browser, for one gaming group. It calculates with the
+same code as the desktop application and stores the same `.gcs` files, which can be uploaded and downloaded at any time.
+Players have access to their own characters; the GM to everyone's.
+
+Every change is saved at once and can be undone, back to the last 200 changes or 50 MB of each character.
 
 The user interface is in Czech; all of its texts are in `ui/src/strings.ts`.
 
@@ -41,6 +43,8 @@ serves the client with live reloading and passes API requests on to the former.
 - `sheet` turns a character file into the JSON the client shows. It does so in a worker process, which is the same
   executable started again: the model is written for one thread, and the scripts in a file could hang or crash it. The
   server kills a worker that takes over 10 seconds or, on Linux only, over 1 GiB of memory.
-- `store` is the SQLite database.
+  The client sends each edit as a description of a single change (`sheet/edit.go`), which the worker applies to the
+  latest stored file. `sheet/fields.go` lists what can be edited.
+- `store` is the SQLite database, including the history of each character.
 - `server` is the HTTP API, with logins and permissions.
 - `ui` is the client. `ui/src/types.ts` mirrors the JSON of `sheet` and `store`.

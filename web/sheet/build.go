@@ -110,7 +110,10 @@ type Attribute struct {
 	Points   string `json:"points"`
 	State    string `json:"state,omitempty"`
 	StateTip string `json:"stateTip,omitempty"`
-	Fixed    bool   `json:"fixed"` // Whether the maximum is only worked out from other attributes
+	// Fixed is whether the maximum is only worked out from other attributes.
+	Fixed bool `json:"fixed"`
+	// Increasing is whether a pool counts up from its maximum rather than down.
+	Increasing bool `json:"increasing"`
 }
 
 // Lift holds the weights the character can lift and move.
@@ -377,13 +380,14 @@ func addAttributes(e *gurps.Entity, sheet *Sheet) {
 			continue
 		}
 		a := &Attribute{
-			ID:       def.DefID,
-			Name:     def.ResolveName(),
-			FullName: def.ResolveFullName(),
-			Current:  attr.Current().String(),
-			Maximum:  attr.Maximum().String(),
-			Points:   attr.PointCost().Comma(),
-			Fixed:    !hasOwnValue(def),
+			ID:         def.DefID,
+			Name:       def.ResolveName(),
+			FullName:   def.ResolveFullName(),
+			Current:    attr.Current().String(),
+			Maximum:    attr.Maximum().String(),
+			Points:     attr.PointCost().Comma(),
+			Fixed:      !hasOwnValue(def),
+			Increasing: def.Increasing,
 		}
 		switch def.Kind(e) {
 		case gurps.PrimaryAttrKind:

@@ -64,10 +64,45 @@ button:disabled { opacity: 0.6; cursor: default; }
 .actions { display: flex; gap: 0.5rem; }
 .field { display: block; margin: 1rem 0; }
 .field span { display: block; margin-bottom: 0.25rem; font-weight: 700; }
-input {
+input:not([type='checkbox']), select, textarea {
   width: 100%; padding: 0.55rem 0.65rem; border: 1px solid var(--muted); border-radius: 4px;
   background: var(--surface); color: var(--ink); font: inherit;
 }
+
+button, input, select, textarea { font-variant-numeric: inherit; }
+select { height: 2.7rem; }
+textarea { display: block; resize: vertical; }
+input[type='checkbox'] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--bar); }
+.check, .equip { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; }
+.equip { display: inline-flex; margin-inline-start: 0.6rem; padding: 0; color: var(--muted); font-size: 0.95rem; }
+
+dialog {
+  width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 1.25rem; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--surface); color: var(--ink);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog h2 { margin: 0 0 1rem; overflow-wrap: anywhere; }
+dialog .field { margin: 0; }
+dialog .field + .field, dialog .fields + .field { margin-top: 0.75rem; }
+dialog form > .actions {
+  position: sticky; bottom: -1.25rem; margin: 1rem -1.25rem -1.25rem; padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--line); background: var(--surface);
+}
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem 1rem; align-items: end; }
+.fields .field + .field { margin: 0; }
+.wide { grid-column: 1 / -1; }
+fieldset { min-width: 0; margin: 0; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 4px; }
+fieldset p { margin: 0.35rem 0; font-weight: 700; }
+button.danger { margin-top: 1rem; border-color: var(--danger); color: var(--danger); }
+
+.stepper { display: inline-flex; gap: 0.35rem; align-items: center; }
+.stepper button { width: 1.9rem; height: 1.9rem; padding: 0; line-height: 1; }
+.stepper > b { min-width: 1.5rem; text-align: center; }
+input.quick:not([type='checkbox']) { width: 4rem; padding: 0.1rem 0.3rem; text-align: center; }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); text-align: start; text-decoration: underline; white-space: normal; }
+.edit-name { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.4rem; align-items: center; }
+.shift { width: 1.7rem; height: 1.7rem; padding: 0; color: var(--muted); }
+.add { flex-wrap: wrap; margin-bottom: 1.25rem; }
 
 .heading { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; margin-bottom: 1.25rem; }
 .heading > .grow { flex: 1 1 12rem; }
@@ -86,10 +121,21 @@ input {
 .players li { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
 .player { display: flex; gap: 1rem; align-items: center; justify-content: space-between; min-height: 2.5rem; }
 
-.sections {
-  position: sticky; z-index: 1; top: 0; display: flex; gap: 1.25rem; overflow-x: auto; margin: 0 -1rem 1.25rem;
+.toolbar {
+  position: sticky; z-index: 1; top: 0; display: flex; gap: 1rem; align-items: center; margin: 0 -1rem 1.25rem;
   padding: 0 1rem; border-bottom: 1px solid var(--line); background: var(--bg);
 }
+.sections { display: flex; flex: 1; gap: 1.25rem; min-width: 0; overflow-x: auto; }
+.tools { display: flex; flex: none; gap: 0.4rem; align-items: center; }
+.tools button { padding: 0.3rem 0.7rem; }
+.tools .icon { width: 2.3rem; padding-inline: 0; font-size: 1.15rem; }
+.tools button[aria-pressed='true'] { border-color: var(--bar); background: var(--bar); color: var(--on-bar); font-weight: 700; }
+.failures {
+  position: fixed; z-index: 2; inset: auto 1rem 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center;
+  max-width: 44rem; margin: 0 auto; padding: 0.75rem 1rem; border: 2px solid var(--danger); border-radius: 4px;
+  background: var(--surface);
+}
+.failures p { flex: 1 1 16rem; margin: 0; }
 .sections a { padding: 0.65rem 0; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .sections a:hover { text-decoration: underline; }
 section { margin-bottom: 1.5rem; }
@@ -99,8 +145,10 @@ section { margin-bottom: 1.5rem; }
   display: flex; flex: 1 1 13rem; flex-wrap: wrap; gap: 0 0.5rem; align-items: baseline; padding: 0.5rem 0.9rem;
   border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
 }
-.pool > span:first-child { flex: 1; }
-.pool b { font-size: 1.9rem; line-height: 1.2; }
+.pool > .name { flex: 1 0 100%; }
+.pool .stepper button { width: 2.6rem; height: 2.6rem; font-size: 1.4rem; }
+.pool .stepper input.quick { width: 4.5rem; border-color: transparent; background: none; font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
+.pool .stepper input.quick:hover, .pool .stepper input.quick:focus { border-color: var(--muted); }
 .pool em { flex-basis: 100%; color: var(--muted); }
 
 .columns { columns: 22rem; column-gap: 1.25rem; }
@@ -133,6 +181,8 @@ tr.disabled .name { text-decoration: line-through; }
 .note { margin-bottom: 0.75rem; padding: 0.1rem 1rem; background: var(--surface); overflow-wrap: anywhere; }
 
 @media (max-width: 45rem) {
+  .tools [role='status'] { display: none; }
+  .toolbar { flex-direction: row-reverse; gap: 0.75rem; }
   /* Each row becomes its name with the other values, labeled, wrapping below it. */
   #weapons thead, #traits thead, #skills thead, #spells thead, #equipment thead { display: none; }
   :is(#weapons, #traits, #skills, #spells, #equipment) :is(table, caption, tbody) { display: block; }
@@ -146,5 +196,5 @@ tr.disabled .name { text-decoration: line-through; }
 }
 
 @media print {
-  .topbar, .sections, .button { display: none; }
+  .topbar, .toolbar, .button, .stepper button, .failures { display: none; }
 }

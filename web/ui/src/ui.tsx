@@ -1,9 +1,9 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react'
-import { errorCode } from './api'
+import { ApiError, errorCode } from './api'
 import { errorText, t } from './strings'
 
-export function ErrorMessage({ code }: { code: string }) {
-  return code ? <p className="error" role="alert">{errorText(code)}</p> : null
+export function ErrorMessage({ code, field }: { code: string; field?: string }) {
+  return code ? <p className="error" role="alert">{errorText(code, field)}</p> : null
 }
 
 /** Loads data when the page opens. The load function must keep its identity between renders. */
@@ -41,17 +41,17 @@ export function LoadState({ error, reload }: { error: string; reload: () => void
 
 /** A form that shows why its submission failed and cannot be submitted twice at once. */
 export function Form(props: { submit: () => Promise<void>; label: string; children: ReactNode; onCancel?: () => void }) {
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
     setBusy(true)
-    setError('')
+    setError(undefined)
     try {
       await props.submit()
     } catch (reason) {
-      setError(errorCode(reason))
+      setError(reason instanceof ApiError ? reason : new ApiError('internal'))
     } finally {
       setBusy(false)
     }
@@ -59,7 +59,7 @@ export function Form(props: { submit: () => Promise<void>; label: string; childr
   return (
     <form onSubmit={onSubmit}>
       {props.children}
-      <ErrorMessage code={error} />
+      {error && <ErrorMessage code={error.code} field={error.field} />}
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>{props.label}</button>
         {props.onCancel && <button type="button" onClick={props.onCancel}>{t.cancel}</button>}
