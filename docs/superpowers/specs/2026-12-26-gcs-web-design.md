@@ -46,7 +46,8 @@ fáze 2 bude potřebovat jiná pole. Cena je mapování, které je podobné tomu
 ## Pravidla
 
 - **Soubor je pravda.** Ukládají se původní bajty; stažení vrací přesně to, co bylo nahráno.
-- **Jádro je jednouživatelské.** Všechny výpočty jdou přes jeden zámek. Pád výpočtu vrátí chybu, neshodí server.
+- **Jádro je jednouživatelské a soubory obsahují skripty.** Výpočty běží po jednom v odděleném procesu, který server
+  po 10 sekundách nebo při překročení 1 GiB paměti (jen Linux) ukončí. Takový soubor se odmítne a server běží dál.
 - **Účty.** První účet je GM a vyžaduje kód, který server vypíše do logu. Další účty zakládá GM.
 - **Práva.** Hráč pracuje jen se svými postavami, GM se všemi. Cizí postava se hráči hlásí jako neexistující.
 - **Bezpečnost.** Hesla argon2id (8 až 128 znaků), přihlášení v HttpOnly cookie na 30 dní, v databázi jen jeho otisk.

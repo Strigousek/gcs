@@ -58,11 +58,9 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 		}
 		return fail(http.StatusBadRequest, codeInvalid)
 	}
-	loaded, err := sheet.Load(data)
+	loaded, err := s.loadSheet(r, data)
 	if err != nil {
-		reason, _, _ := strings.Cut(err.Error(), "\n") // The rest is a stack trace
-		slog.Info("rejected character file", "user", user.Name, "error", reason)
-		return fail(http.StatusUnprocessableEntity, "invalid_file")
+		return err
 	}
 	id, err := s.store.AddCharacter(r.Context(), user.ID, loaded.Profile.Name, loaded.Points.Total, data)
 	if err != nil {
@@ -75,6 +73,23 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	return writeJSON(w, http.StatusCreated, c)
 }
 
+func (s *Server) loadSheet(r *http.Request, data []byte) (*sheet.Sheet, error) {
+	loaded, err := s.engine.Load(r.Context(), data)
+	if err == nil {
+		return loaded, nil
+	}
+	reason, _, _ := strings.Cut(err.Error(), "\n") // The rest is a stack trace
+	slog.Info("unable to load character file", "path", r.URL.Path, "error", reason)
+	switch {
+	case errors.Is(err, sheet.ErrInvalid):
+		return nil, fail(http.StatusUnprocessableEntity, "invalid_file")
+	case errors.Is(err, sheet.ErrTooCostly):
+		return nil, fail(http.StatusUnprocessableEntity, "file_too_costly")
+	default:
+		return nil, err
+	}
+}
+
 func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
 	c, err := s.character(r, user)
 	if err != nil {
@@ -84,7 +99,7 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	if err != nil {
 		return err
 	}
-	loaded, err := sheet.Load(data)
+	loaded, err := s.loadSheet(r, data)
 	if err != nil {
 		return err
 	}

@@ -38,8 +38,9 @@ server itself only speaks HTTP. To back it up, stop it and copy the data directo
 Run `go run ./cmd/gcsweb` (with `GOEXPERIMENT=simd`) and, in `web/ui`, `npm install` and `npm run dev`. The latter
 serves the client with live reloading and passes API requests on to the former.
 
-- `sheet` turns a character file into the JSON the client shows. All use of the model goes through its lock, since the
-  model is written for one thread.
+- `sheet` turns a character file into the JSON the client shows. It does so in a worker process, which is the same
+  executable started again: the model is written for one thread, and the scripts in a file could hang or crash it. The
+  server kills a worker that takes over 10 seconds or, on Linux only, over 1 GiB of memory.
 - `store` is the SQLite database.
 - `server` is the HTTP API, with logins and permissions.
 - `ui` is the client. `ui/src/types.ts` mirrors the JSON of `sheet` and `store`.

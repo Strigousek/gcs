@@ -32,7 +32,15 @@ import (
 	"github.com/richardwilkes/gcs/v5/web/ui"
 )
 
+// What a character file may use up while its sheet is calculated.
+const (
+	sheetTimeout     = 10 * time.Second
+	sheetMemoryLimit = 1 << 30
+)
+
 func main() {
+	early.Configure()
+	sheet.RunWorkerIfRequested()
 	addr := flag.String("addr", "localhost:8080", "The `address` to listen on; use :8080 to accept other computers")
 	dataDir := flag.String("data", "gcsweb-data", "The `directory` to keep the database and settings in")
 	flag.Parse()
@@ -43,11 +51,10 @@ func main() {
 }
 
 func run(addr, dataDir string) (err error) {
-	early.Configure()
 	if err = os.MkdirAll(dataDir, 0o700); err != nil {
 		return err
 	}
-	sheet.Init(dataDir)
+	engine := sheet.NewEngine(dataDir, sheetTimeout, sheetMemoryLimit)
 	st, err := store.Open(filepath.Join(dataDir, "gcsweb.db"))
 	if err != nil {
 		return err
@@ -65,7 +72,7 @@ func run(addr, dataDir string) (err error) {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           server.New(st, setupCode, ui.FS()),
+		Handler:           server.New(st, engine, setupCode, ui.FS()),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
@@ -83,5 +90,9 @@ func run(addr, dataDir string) (err error) {
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	if err = srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	engine.Close()
+	return nil
 }

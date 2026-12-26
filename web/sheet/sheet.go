@@ -15,29 +15,22 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
-	"sync"
 
 	"github.com/richardwilkes/gcs/v5/model/gurps"
 	"github.com/richardwilkes/gcs/v5/model/jio"
 )
 
-// ErrInvalid is returned for data that is not a character sheet this version of GCS can load.
-var ErrInvalid = errors.New("invalid character file")
+var (
+	// ErrInvalid is returned for data that is not a character sheet this version of GCS can load.
+	ErrInvalid = errors.New("invalid character file")
+	// ErrTooCostly is returned for a character sheet that takes too much time or memory to calculate.
+	ErrTooCostly = errors.New("character file takes too long or too much memory to calculate")
+)
 
-// engineLock serializes all use of the model, whose global settings are only meant for a single thread.
-var engineLock sync.Mutex
-
-// Init loads the global GCS settings, which live in dataDir. Call it once, before anything else in this package.
-func Init(dataDir string) {
-	engineLock.Lock()
-	defer engineLock.Unlock()
-	gurps.SettingsPath = filepath.Join(dataDir, "gcs_prefs.json")
-	gurps.GlobalSettings()
-}
-
-// Load recalculates the character file in data and returns its sheet. Any failure to do so wraps ErrInvalid.
-func Load(data []byte) (sheet *Sheet, err error) {
+// load recalculates the character file in data and returns its sheet. Any failure to do so wraps ErrInvalid. It must
+// only run in a worker process, on one goroutine: the model's global settings are meant for a single thread, and the
+// scripts in the file can hang or crash the process.
+func load(data []byte) (sheet *Sheet, err error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	header, err := jio.ReadHeader(data)
 	if err != nil {
@@ -46,8 +39,6 @@ func Load(data []byte) (sheet *Sheet, err error) {
 	if err = jio.CheckHeader(header, gurps.CharacterDataKind, jio.MinimumDataVersion); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	engineLock.Lock()
-	defer engineLock.Unlock()
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("panic while loading a character", "panic", r)

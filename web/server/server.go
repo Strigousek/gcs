@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/richardwilkes/gcs/v5/web/sheet"
 	"github.com/richardwilkes/gcs/v5/web/store"
 )
 
@@ -52,6 +53,7 @@ func fail(status int, code string) error {
 // Server handles all requests to the web version of GCS.
 type Server struct {
 	store     *store.Store
+	engine    *sheet.Engine
 	setupCode string
 	dummyHash string
 	logins    loginLimiter
@@ -60,8 +62,8 @@ type Server struct {
 }
 
 // New creates a Server. The setup code is what creating the first user requires, and ui holds the built client.
-func New(st *store.Store, setupCode string, ui fs.FS) *Server {
-	s := &Server{store: st, setupCode: setupCode, hashing: make(chan struct{}, maxConcurrentHashes)}
+func New(st *store.Store, engine *sheet.Engine, setupCode string, ui fs.FS) *Server {
+	s := &Server{store: st, engine: engine, setupCode: setupCode, hashing: make(chan struct{}, maxConcurrentHashes)}
 	s.dummyHash = s.hashPassword("no user has this password")
 	mux := http.NewServeMux()
 	public := func(pattern string, f func(w http.ResponseWriter, r *http.Request) error) {

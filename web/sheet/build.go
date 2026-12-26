@@ -362,7 +362,7 @@ func addAttributes(e *gurps.Entity, sheet *Sheet) {
 		case gurps.PoolAttrKind:
 			if threshold := attr.CurrentThreshold(); threshold != nil {
 				a.State = threshold.State
-				a.StateTip = threshold.Explanation
+				a.StateTip = threshold.ResolveExplanation(attr)
 			}
 			sheet.Pools = append(sheet.Pools, a)
 		}
@@ -461,7 +461,8 @@ func buildSkills(e *gurps.Entity) []*Skill {
 			Points:        s.PointsCost().Comma(),
 		}
 		if !s.Container() {
-			skill.Difficulty = s.Difficulty.Description(e)
+			difficulty := s.AdjustedDifficulty()
+			skill.Difficulty = difficulty.Description(e)
 		}
 		result = append(result, skill)
 		return false

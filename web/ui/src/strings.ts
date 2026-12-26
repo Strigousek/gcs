@@ -17,6 +17,7 @@ export const errors: Record<string, string> = {
   name_taken: 'Hráč s tímhle jménem už existuje.',
   file_too_large: 'Soubor je větší než 20 MB.',
   invalid_file: 'Tohle není postava, kterou GCS umí načíst. Soubor může být poškozený nebo z jiné verze GCS.',
+  file_too_costly: 'Výpočet téhle postavy trvá moc dlouho nebo potřebuje moc paměti. Nejspíš za to může skript v souboru.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
 

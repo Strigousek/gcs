@@ -23,6 +23,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/richardwilkes/gcs/v5/web/server"
 	"github.com/richardwilkes/gcs/v5/web/sheet"
@@ -37,16 +38,8 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "gcsweb")
-	if err != nil {
-		panic(err)
-	}
-	sheet.Init(dir)
-	code := m.Run()
-	if err = os.RemoveAll(dir); err != nil {
-		panic(err)
-	}
-	os.Exit(code)
+	sheet.RunWorkerIfRequested()
+	os.Exit(m.Run())
 }
 
 type client struct {
@@ -101,12 +94,14 @@ func newSite(t *testing.T) *site {
 	c := check.New(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "db"))
 	c.NoError(err)
-	ts := httptest.NewServer(server.New(st, setupCode, fstest.MapFS{
+	engine := sheet.NewEngine(t.TempDir(), time.Minute, 0)
+	ts := httptest.NewServer(server.New(st, engine, setupCode, fstest.MapFS{
 		"index.html":    {Data: []byte("<html>index</html>")},
 		"assets/app.js": {Data: []byte("app")},
 	}))
 	t.Cleanup(func() {
 		ts.Close()
+		engine.Close()
 		c.NoError(st.Close())
 	})
 	return &site{c: c, url: ts.URL}
