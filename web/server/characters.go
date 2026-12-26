@@ -53,7 +53,7 @@ func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request, user *st
 func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCharacterSize))
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok && tooLarge != nil {
 			return fail(http.StatusRequestEntityTooLarge, "file_too_large")
 		}
 		return fail(http.StatusBadRequest, codeInvalid)
