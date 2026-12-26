@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { newKey, toApiError } from './api'
 import type { Editor } from './editor'
 import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs, toggleOption } from './forms'
+import { LibraryDialog } from './LibraryDialog'
 import { t } from './strings'
 import type { Edit, FieldValue, Item, ListName, Option, Sheet } from './types'
 import { Form } from './ui'
@@ -10,6 +11,7 @@ import { Form } from './ui'
 export type FormTarget =
   | { type: 'item'; list: ListName; id: string }
   | { type: 'new'; list: ListName; container: boolean }
+  | { type: 'library'; list: ListName }
   | { type: 'profile' }
   | { type: 'points' }
 
@@ -19,6 +21,7 @@ export function EditDialog(props: { target: FormTarget; sheet: Sheet; editor: Ed
   const [initial] = useState(sheet)
   switch (target.type) {
     case 'profile': return <ProfileForm sheet={initial} editor={editor} onClose={onClose} />
+    case 'library': return <LibraryDialog list={target.list} sheet={sheet} editor={editor} onClose={onClose} />
     case 'points': return <PointsForm editor={editor} onClose={onClose} />
     default: return <ItemForm target={target} sheet={initial} editor={editor} onClose={onClose} />
   }
@@ -44,7 +47,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
  * then repeats none that the server has made after all. If the form has been closed meanwhile, the sheet shows the
  * failure instead.
  */
-function useApply(editor: Editor): (edits: Edit[]) => Promise<void> {
+export function useApply(editor: Editor): (edits: Edit[]) => Promise<void> {
   const sent = useRef(new Map<string, { content: string; key: string }>())
   const closed = useRef(false)
   useEffect(() => {
@@ -74,7 +77,7 @@ function useApply(editor: Editor): (edits: Edit[]) => Promise<void> {
 }
 
 function ItemForm(props: {
-  target: Extract<FormTarget, { list: ListName }>
+  target: Extract<FormTarget, { type: 'item' | 'new' }>
   sheet: Sheet
   editor: Editor
   onClose: () => void
@@ -191,7 +194,7 @@ function PointsForm({ editor, onClose }: { editor: Editor; onClose: () => void }
   )
 }
 
-function Fields(props: {
+export function Fields(props: {
   specs: FieldSpec[]
   values: Record<string, FieldValue>
   onChange: (values: Record<string, FieldValue>) => void

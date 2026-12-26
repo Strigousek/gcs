@@ -3,6 +3,7 @@ import { api, setUnauthorizedHandler } from './api'
 import { forgetEditors, subscribeUnsaved, unsavedEditors } from './editor'
 import { Account } from './pages/Account'
 import { Characters } from './pages/Characters'
+import { LibraryPage } from './pages/LibraryPage'
 import { Login, Setup } from './pages/Login'
 import { Players } from './pages/Players'
 import { SheetPage } from './pages/SheetPage'
@@ -46,6 +47,7 @@ export function App() {
         <Link href="/" className="brand">{t.app}</Link>
         <nav>
           <Link href="/">{t.characters}</Link>
+          <Link href="/library">{t.library.title}</Link>
           {user.role === 'gm' && <Link href="/players">{t.players}</Link>}
           <Link href="/account">{user.name}</Link>
         </nav>
@@ -84,6 +86,7 @@ function Page({ user, onLogout }: { user: User; onLogout: () => void }) {
   const id = /^\/characters\/(\d+)$/.exec(path)?.[1]
   if (id) return <SheetPage key={id} id={Number(id)} />
   if (path === '/') return <Characters user={user} />
+  if (path === '/library') return <LibraryPage user={user} />
   if (path === '/players' && user.role === 'gm') return <Players />
   if (path === '/account') return <Account user={user} onLogout={onLogout} />
   return <main className="narrow"><ErrorMessage code="not_found" /></main>

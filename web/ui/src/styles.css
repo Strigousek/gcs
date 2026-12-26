@@ -83,7 +83,7 @@ dialog {
 dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 dialog h2 { margin: 0 0 1rem; overflow-wrap: anywhere; }
 dialog .field { margin: 0; }
-dialog .field + .field, dialog .fields + .field { margin-top: 0.75rem; }
+dialog .field + .field, dialog .fields + .field, dialog .part + .field { margin-top: 0.75rem; }
 dialog form > .actions {
   position: sticky; bottom: -1.25rem; margin: 1rem -1.25rem -1.25rem; padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--line); background: var(--surface);
@@ -103,6 +103,18 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .edit-name { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.4rem; align-items: center; }
 .shift { width: 1.7rem; height: 1.7rem; padding: 0; color: var(--muted); }
 .add { flex-wrap: wrap; margin-bottom: 1.25rem; }
+
+.library .field { margin: 0; }
+.found { margin: 0 0 1rem; padding: 0; list-style: none; }
+.found li { padding: 0.55rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.found button { font-weight: 700; }
+.found .facts { margin-inline-start: 0.6rem; }
+.found p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.95rem; }
+.added { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border-radius: 4px; background: var(--current); }
+.part + .part { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.part h3 { margin: 0 0 0.5rem; font-size: 1.0625rem; }
+.part .fields + .fields:not(:empty) { margin-top: 0.75rem; }
+label.narrow { max-width: 22rem; }
 
 .heading { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: center; margin-bottom: 1.25rem; }
 .heading > .grow { flex: 1 1 12rem; }

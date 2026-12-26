@@ -29,6 +29,8 @@ const (
 	maxPrereqCount  = 999
 )
 
+const fieldModifiers = "modifiers"
+
 // field is one value of a sheet the client may change. What get returns becomes the JSON that set takes.
 type field struct {
 	get  func() any
@@ -205,7 +207,7 @@ func difficultyFields(e *gurps.Entity, p *gurps.AttributeDifficulty) []field {
 // options is the tree of modifiers. The client gets all of them and sends whether to enable those it changes, by ID.
 func options[T gurps.Node[T]](list []T) field {
 	return field{
-		name: "modifiers",
+		name: fieldModifiers,
 		get: func() any {
 			result := []*Option{}
 			gurps.Traverse(func(one T) bool {
@@ -236,7 +238,7 @@ func options[T gurps.Node[T]](list []T) field {
 		set: func(raw json.RawMessage) error {
 			var changes map[string]bool
 			if json.Unmarshal(raw, &changes) != nil {
-				return &EditError{Code: CodeBadEdit, Field: "modifiers"}
+				return &EditError{Code: CodeBadEdit, Field: fieldModifiers}
 			}
 			var changed []T
 			gurps.Traverse(func(one T) bool {

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"io/fs"
 	"slices"
 
 	"github.com/richardwilkes/gcs/v5/model/fxp"
@@ -31,6 +32,10 @@ const (
 	CodeBadValue  = "bad_value"
 	CodeGone      = "gone"
 	CodeReadOnly  = "read_only"
+	// CodeNotInLibrary is for an item that is not, or no longer, in the library.
+	CodeNotInLibrary = "not_in_library"
+	// CodeUndecided is for a library item with a modifier choice that must be, but was not, made.
+	CodeUndecided = "undecided"
 )
 
 // EditError is returned for an edit that can't be made. Field names the field to blame, if any.
@@ -50,12 +55,14 @@ func (e *EditError) Error() string {
 type edit struct {
 	Value     *string                    `json:"value"`
 	Fields    map[string]json.RawMessage `json:"fields"`
+	Answers   map[string]*answer         `json:"answers"` // By the ID of the library item
 	Op        string                     `json:"op"`
 	List      string                     `json:"list"`
 	ID        string                     `json:"id"`
 	Parent    string                     `json:"parent"`
 	To        string                     `json:"to"`
 	Field     string                     `json:"field"`
+	File      string                     `json:"file"` // Of the library
 	Reason    string                     `json:"reason"`
 	Delta     int                        `json:"delta"`
 	Container bool                       `json:"container"`
@@ -72,6 +79,9 @@ const (
 )
 
 const fieldPoints = "points"
+
+// opTake is the edit that puts an item from the library on the sheet.
+const opTake = "take"
 
 // newCharacter creates a character that has been given only a name, a player and points.
 func newCharacter(name, player, points, reason string) (*gurps.Entity, error) {
@@ -117,6 +127,24 @@ func save(e *gurps.Entity) ([]byte, error) {
 	}
 	buffer.WriteByte('\n')
 	return buffer.Bytes(), nil
+}
+
+// partsToDecide returns what there is to decide about the library item that a take edit names.
+func (c *edit) partsToDecide(e *gurps.Entity) ([]*Part, error) {
+	switch c.List {
+	case listTraits:
+		return partsOf(c, traitList(e))
+	case listSkills:
+		return partsOf(c, skillList(e))
+	case listSpells:
+		return partsOf(c, spellList(e))
+	case listCarried, listOther:
+		return partsOf(c, equipmentList(e, c.List == listCarried))
+	case listNotes:
+		return partsOf(c, noteList(e))
+	default:
+		return nil, &EditError{Code: CodeBadEdit}
+	}
 }
 
 func (c *edit) apply(e *gurps.Entity) error {
@@ -273,24 +301,38 @@ func clampDelta(delta int) fxp.Int {
 
 // itemList is one of the lists of a sheet.
 type itemList[T gurps.Node[T]] struct {
-	get func() []T
-	set func(list []T)
+	owner *gurps.Entity
+	name  string
+	ext   string // Of the library files that hold such lists
+	load  func(fsys fs.FS, name string) ([]T, error)
+	get   func() []T
+	set   func(list []T)
 	// create creates an item, a container if asked to, that belongs in the parent, if any.
 	create func(parent T, container bool) T
+	fields func(item T) []field
 	edit   func(item T, fields map[string]json.RawMessage) error
 	// adjust adds the delta to the field, and returns false if the item has no such field.
 	adjust func(item T, field string, delta int) bool
 	// received is called for an item, once it is in the list, that came from another one.
 	received func(item T)
+	// arriving is called for an item from the library before it is put in the list.
+	arriving func(item T)
+	// merge returns true if it has added the item from the library to one that is in the list already.
+	merge func(list []T, item T) bool
 }
 
 func traitList(e *gurps.Entity) *itemList[*gurps.Trait] {
 	return &itemList[*gurps.Trait]{
-		get: e.TraitList,
-		set: e.SetTraitList,
+		owner: e,
+		name:  listTraits,
+		ext:   gurps.TraitsExt,
+		load:  gurps.NewTraitsFromFile,
+		get:   e.TraitList,
+		set:   e.SetTraitList,
 		create: func(parent *gurps.Trait, container bool) *gurps.Trait {
 			return gurps.NewTrait(e, parent, container)
 		},
+		fields: func(t *gurps.Trait) []field { return traitFields(t, &t.TraitEditData) },
 		edit: func(t *gurps.Trait, fields map[string]json.RawMessage) error {
 			var data gurps.TraitEditData
 			data.CopyFrom(t)
@@ -312,11 +354,16 @@ func traitList(e *gurps.Entity) *itemList[*gurps.Trait] {
 
 func skillList(e *gurps.Entity) *itemList[*gurps.Skill] {
 	return &itemList[*gurps.Skill]{
-		get: e.SkillList,
-		set: e.SetSkillList,
+		owner: e,
+		name:  listSkills,
+		ext:   gurps.SkillsExt,
+		load:  gurps.NewSkillsFromFile,
+		get:   e.SkillList,
+		set:   e.SetSkillList,
 		create: func(parent *gurps.Skill, container bool) *gurps.Skill {
 			return gurps.NewSkill(e, parent, container)
 		},
+		fields: func(s *gurps.Skill) []field { return skillFields(s, &s.SkillEditData) },
 		edit: func(s *gurps.Skill, fields map[string]json.RawMessage) error {
 			var data gurps.SkillEditData
 			data.CopyFrom(s)
@@ -326,17 +373,31 @@ func skillList(e *gurps.Entity) *itemList[*gurps.Skill] {
 			data.ApplyTo(s)
 			return nil
 		},
-		adjust: func(s *gurps.Skill, field string, delta int) bool { return adjustPoints(s, field, delta) },
+		adjust:   func(s *gurps.Skill, field string, delta int) bool { return adjustPoints(s, field, delta) },
+		arriving: func(s *gurps.Skill) { resolveTechLevels(s, e.Profile.TechLevel) },
+		merge:    mergePoints[*gurps.Skill],
+		received: func(s *gurps.Skill) {
+			// As on the desktop, it picks its default ahead of the items that may default to it.
+			gurps.Traverse(func(one *gurps.Skill) bool {
+				one.UpdateLevel()
+				return false
+			}, false, true, s)
+		},
 	}
 }
 
 func spellList(e *gurps.Entity) *itemList[*gurps.Spell] {
 	return &itemList[*gurps.Spell]{
-		get: e.SpellList,
-		set: e.SetSpellList,
+		owner: e,
+		name:  listSpells,
+		ext:   gurps.SpellsExt,
+		load:  gurps.NewSpellsFromFile,
+		get:   e.SpellList,
+		set:   e.SetSpellList,
 		create: func(parent *gurps.Spell, container bool) *gurps.Spell {
 			return gurps.NewSpell(e, parent, container)
 		},
+		fields: func(s *gurps.Spell) []field { return spellFields(s, &s.SpellEditData) },
 		edit: func(s *gurps.Spell, fields map[string]json.RawMessage) error {
 			var data gurps.SpellEditData
 			data.CopyFrom(s)
@@ -346,7 +407,16 @@ func spellList(e *gurps.Entity) *itemList[*gurps.Spell] {
 			data.ApplyTo(s)
 			return nil
 		},
-		adjust: func(s *gurps.Spell, field string, delta int) bool { return adjustPoints(s, field, delta) },
+		adjust:   func(s *gurps.Spell, field string, delta int) bool { return adjustPoints(s, field, delta) },
+		arriving: func(s *gurps.Spell) { resolveTechLevels(s, e.Profile.TechLevel) },
+		merge:    mergePoints[*gurps.Spell],
+		received: func(s *gurps.Spell) {
+			// As on the desktop, it picks its default ahead of the items that may default to it.
+			gurps.Traverse(func(one *gurps.Spell) bool {
+				one.UpdateLevel()
+				return false
+			}, false, true, s)
+		},
 	}
 }
 
@@ -360,10 +430,17 @@ func adjustPoints(item gurps.RawPointsAdjuster, field string, delta int) bool {
 
 func equipmentList(e *gurps.Entity, carried bool) *itemList[*gurps.Equipment] {
 	list := &itemList[*gurps.Equipment]{
-		get: e.OtherEquipmentList,
-		set: e.SetOtherEquipmentList,
+		owner: e,
+		name:  listOther,
+		ext:   gurps.EquipmentExt,
+		load:  gurps.NewEquipmentFromFile,
+		get:   e.OtherEquipmentList,
+		set:   e.SetOtherEquipmentList,
 		create: func(parent *gurps.Equipment, container bool) *gurps.Equipment {
 			return gurps.NewEquipment(e, parent, container)
+		},
+		fields: func(eqp *gurps.Equipment) []field {
+			return equipmentFields(eqp, &eqp.EquipmentEditData, carried)
 		},
 		edit: func(eqp *gurps.Equipment, fields map[string]json.RawMessage) error {
 			var data gurps.EquipmentEditData
@@ -390,6 +467,7 @@ func equipmentList(e *gurps.Entity, carried bool) *itemList[*gurps.Equipment] {
 		},
 	}
 	if carried {
+		list.name = listCarried
 		list.get = e.CarriedEquipmentList
 		list.set = e.SetCarriedEquipmentList
 		list.received = func(item *gurps.Equipment) {
@@ -404,11 +482,16 @@ func equipmentList(e *gurps.Entity, carried bool) *itemList[*gurps.Equipment] {
 
 func noteList(e *gurps.Entity) *itemList[*gurps.Note] {
 	return &itemList[*gurps.Note]{
-		get: e.NoteList,
-		set: e.SetNoteList,
+		owner: e,
+		name:  listNotes,
+		ext:   gurps.NotesExt,
+		load:  gurps.NewNotesFromFile,
+		get:   e.NoteList,
+		set:   e.SetNoteList,
 		create: func(parent *gurps.Note, container bool) *gurps.Note {
 			return gurps.NewNote(e, parent, container)
 		},
+		fields: func(n *gurps.Note) []field { return noteFields(&n.NoteEditData) },
 		edit: func(n *gurps.Note, fields map[string]json.RawMessage) error {
 			var data gurps.NoteEditData
 			data.CopyFrom(n)
@@ -432,6 +515,9 @@ func step(value fxp.Int, delta int) fxp.Int {
 
 func applyToList[T gurps.Node[T]](c *edit, list, other *itemList[T]) error {
 	var none T
+	if c.Op == opTake {
+		return take(c, list)
+	}
 	if c.Op == "add" {
 		parent, err := findContainer(list.get(), c.Parent)
 		if err != nil {

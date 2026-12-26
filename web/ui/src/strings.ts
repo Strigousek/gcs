@@ -26,6 +26,8 @@ export const errors: Record<string, string> = {
   bad_value: 'Tohle není číslo ani skript, který dá číslo.',
   gone: 'Tahle položka už na deníku není.',
   read_only: 'Tuhle položku přidává jiná položka deníku, takže nejde upravit samostatně.',
+  not_in_library: 'Tahle položka v knihovně není. Možná se knihovna mezitím aktualizovala, zkus ji vyhledat znovu.',
+  undecided: 'U některé skupiny modifikátorů je potřeba vybrat jednu možnost.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
 
@@ -131,6 +133,35 @@ export const t = {
   addItem: {
     traits: 'Přidat výhodu nebo nevýhodu', skills: 'Přidat dovednost', spells: 'Přidat kouzlo',
     carried: 'Přidat nesené vybavení', other: 'Přidat ostatní vybavení', notes: 'Přidat poznámku',
+  },
+  library: {
+    title: 'Knihovna',
+    add: {
+      traits: 'Výhody a nevýhody z knihovny', skills: 'Dovednosti z knihovny', spells: 'Kouzla z knihovny',
+      carried: 'Nesené vybavení z knihovny', other: 'Ostatní vybavení z knihovny', notes: 'Poznámky z knihovny',
+    },
+    search: 'Hledat anglický název',
+    book: 'Kniha',
+    anyBook: 'Všechny knihy',
+    hint: 'Napiš název, třeba Combat Reflexes nebo Broadsword, nebo vyber knihu.',
+    list: 'Co hledat',
+    group: 'skupina',
+    found: (shown: number, total: number) => (total === 0
+      ? 'Nic takového v knihovně není. Názvy jsou anglicky.'
+      : shown < total ? `Nalezeno ${total}, tady je prvních ${shown}. Zbytek najdeš přesnějším hledáním.` : `Nalezeno ${total}.`),
+    cost: (points: string) => `body: ${points}`,
+    perLevel: (points: string) => `body za úroveň: ${points}`,
+    take: 'Přidat na deník',
+    back: 'Zpět na hledání',
+    added: (name: string) => `Přidáno: ${name}`,
+    open: 'Doplním později',
+    downloading: 'Stahuju knihovnu GCS…',
+    reading: 'Připravuju knihovnu…',
+    failed: 'Knihovnu se nepodařilo stáhnout nebo načíst. Podrobnosti jsou v logu serveru, GM to může zkusit znovu na stránce Knihovna.',
+    empty: 'V knihovně nic není.',
+    size: (items: number) => `Položek: ${items.toLocaleString('cs')}.`,
+    updated: (date: string) => `Stažená ${date}.`,
+    update: 'Aktualizovat knihovnu',
   },
   addGroup: 'Přidat skupinu',
   addContainer: 'Přidat obal',

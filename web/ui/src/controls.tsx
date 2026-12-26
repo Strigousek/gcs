@@ -148,6 +148,7 @@ export function AddButtons({ list, groupLabel }: { list: ListName; groupLabel: s
   if (!full) return null
   return (
     <div className="actions add">
+      <button type="button" onClick={() => open({ type: 'library', list })}>{t.library.add[list]}</button>
       <button type="button" onClick={() => open({ type: 'new', list, container: false })}>{t.addItem[list]}</button>
       <button type="button" onClick={() => open({ type: 'new', list, container: true })}>{groupLabel}</button>
     </div>

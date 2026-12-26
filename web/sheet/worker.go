@@ -28,14 +28,17 @@ import (
 // Environment variables that make the process a worker.
 const (
 	workerDataDirEnv     = "GCSWEB_WORKER_DATA_DIR"
+	workerLibraryDirEnv  = "GCSWEB_WORKER_LIBRARY_DIR"
 	workerMemoryLimitEnv = "GCSWEB_WORKER_MEMORY_LIMIT"
 )
 
 // The kinds of requests. Those that change a character are answered with its file as well.
 const (
-	requestLoad = 'L' // The head is empty and the body is a character file
-	requestEdit = 'E' // The head is an edit and the body is a character file
-	requestNew  = 'N' // The head is a newRequest and the body is empty
+	requestLoad    = 'L' // The head is empty and the body is a character file
+	requestEdit    = 'E' // The head is an edit and the body is a character file
+	requestNew     = 'N' // The head is a newRequest and the body is empty
+	requestParts   = 'P' // The head is a take edit and the body is a character file
+	requestLibrary = 'B' // Both are empty
 )
 
 // The kinds of replies.
@@ -44,6 +47,8 @@ const (
 	replySheet    = 'S' // The head is a Sheet and the body is a character file, or empty if it is unchanged
 	replyInvalid  = 'I' // The head says what is wrong with the file
 	replyRejected = 'E' // The head is an EditError
+	replyParts    = 'P' // The head is a list of Parts
+	replyLibrary  = 'B' // The head is a list of LibraryItems
 )
 
 // message is a kind followed by the head and the body, each of which follows its length.
@@ -85,7 +90,7 @@ func runWorker(dataDir string) error {
 	out := os.Stdout
 	os.Stdout = os.Stderr // Anything else that writes there would corrupt the replies
 	gurps.SettingsPath = filepath.Join(dataDir, "gcs_prefs.json")
-	gurps.GlobalSettings()
+	useLibrary(os.Getenv(workerLibraryDirEnv))
 	if err = writeMessage(out, &message{kind: replyReady}); err != nil {
 		return err
 	}
@@ -128,6 +133,15 @@ func handle(request *message) (reply *message, err error) {
 			err = fmt.Errorf("%w: %v", ErrInvalid, r)
 		}
 	}()
+	if request.kind == requestLibrary {
+		items, readErr := readLibrary()
+		if readErr != nil {
+			return nil, readErr
+		}
+		reply = &message{kind: replyLibrary}
+		reply.head, err = json.Marshal(items)
+		return reply, err
+	}
 	var e *gurps.Entity
 	changed := false
 	if request.kind == requestNew {
@@ -142,10 +156,19 @@ func handle(request *message) (reply *message, err error) {
 	} else if e, err = parse(request.body); err != nil {
 		return nil, err
 	}
-	if request.kind == requestEdit {
+	if request.kind == requestEdit || request.kind == requestParts {
 		var change edit
 		if json.Unmarshal(request.head, &change) != nil {
 			return nil, &EditError{Code: CodeBadEdit}
+		}
+		if request.kind == requestParts {
+			parts, partsErr := change.partsToDecide(e)
+			if partsErr != nil {
+				return nil, partsErr
+			}
+			reply = &message{kind: replyParts}
+			reply.head, err = json.Marshal(parts)
+			return reply, err
 		}
 		if changed, err = apply(e, &change); err != nil {
 			return nil, err

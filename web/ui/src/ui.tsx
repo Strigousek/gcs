@@ -40,7 +40,13 @@ export function LoadState({ error, reload }: { error: string; reload: () => void
 }
 
 /** A form that shows why its submission failed and cannot be submitted twice at once. */
-export function Form(props: { submit: () => Promise<void>; label: string; children: ReactNode; onCancel?: () => void }) {
+export function Form(props: {
+  submit: () => Promise<void>
+  label: string
+  children: ReactNode
+  onCancel?: () => void
+  cancelLabel?: string
+}) {
   const [error, setError] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   async function onSubmit(event: FormEvent) {
@@ -62,7 +68,7 @@ export function Form(props: { submit: () => Promise<void>; label: string; childr
       {error && <ErrorMessage code={error.code} field={error.field} />}
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>{props.label}</button>
-        {props.onCancel && <button type="button" onClick={props.onCancel}>{t.cancel}</button>}
+        {props.onCancel && <button type="button" onClick={props.onCancel}>{props.cancelLabel ?? t.cancel}</button>}
       </div>
     </form>
   )

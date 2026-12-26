@@ -20,10 +20,16 @@ web/build.sh
 Then open <http://localhost:8080>. On the first start the server prints a setup code, which creating the GM account
 asks for. The GM adds the players on the "Hráči" page.
 
-| Flag    | Default          | Purpose                                                          |
-| ------- | ---------------- | ---------------------------------------------------------------- |
-| `-addr` | `localhost:8080` | The address to listen on; `:8080` accepts other computers        |
-| `-data` | `gcsweb-data`    | The directory with everything the server stores                  |
+| Flag            | Default                         | Purpose                                                                    |
+| --------------- | ------------------------------- | -------------------------------------------------------------------------- |
+| `-addr`         | `localhost:8080`                | The address to listen on; `:8080` accepts other computers                  |
+| `-data`         | `gcsweb-data`                   | The directory with everything the server stores                            |
+| `-library`      |                                 | A directory with a GCS library to use as it is, instead of downloading one |
+| `-library-repo` | `Strigousek/gcs_master_library` | The GitHub repository to download the library from                         |
+
+On its first start the server downloads the GCS Master Library, about 200 MB once unpacked, into `library` in the data
+directory. It works without it meanwhile. After that, the library only changes when the GM updates it on the "Knihovna"
+page, which gets the latest commit of the repository's default branch.
 
 With Docker, from the root of the source tree:
 
@@ -45,6 +51,9 @@ serves the client with live reloading and passes API requests on to the former.
   server kills a worker that takes over 10 seconds or, on Linux only, over 1 GiB of memory.
   The client sends each edit as a description of a single change (`sheet/edit.go`), which the worker applies to the
   latest stored file. `sheet/fields.go` lists what can be edited.
+  `sheet/library.go` reads the library and copies items from it to a sheet, asking what the desktop application asks:
+  which modifiers to use and what to put in place of `@names@`.
+- `library` downloads the library and searches it. All of its items are kept in memory.
 - `store` is the SQLite database, including the history of each character.
 - `server` is the HTTP API, with logins and permissions.
-- `ui` is the client. `ui/src/types.ts` mirrors the JSON of `sheet` and `store`.
+- `ui` is the client. `ui/src/types.ts` mirrors the JSON of `sheet`, `store` and `library`.

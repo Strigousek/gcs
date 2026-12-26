@@ -25,6 +25,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/richardwilkes/gcs/v5/web/library"
 	"github.com/richardwilkes/gcs/v5/web/server"
 	"github.com/richardwilkes/gcs/v5/web/sheet"
 	"github.com/richardwilkes/gcs/v5/web/store"
@@ -85,8 +86,10 @@ func (cl *client) upload(data string) int64 {
 }
 
 type site struct {
-	c   check.Checker
-	url string
+	c          check.Checker
+	library    *library.Library
+	url        string
+	libraryDir string
 }
 
 func newSite(t *testing.T) *site {
@@ -94,8 +97,10 @@ func newSite(t *testing.T) *site {
 	c := check.New(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "db"))
 	c.NoError(err)
-	engine := sheet.NewEngine(t.TempDir(), time.Minute, 0)
-	ts := httptest.NewServer(server.New(st, engine, setupCode, fstest.MapFS{
+	libraryDir := t.TempDir()
+	engine := sheet.NewEngine(t.TempDir(), libraryDir, time.Minute, 0)
+	lib := library.New(libraryDir, nil, engine.Library)
+	ts := httptest.NewServer(server.New(t.Context(), st, engine, lib, setupCode, fstest.MapFS{
 		"index.html":    {Data: []byte("<html>index</html>")},
 		"assets/app.js": {Data: []byte("app")},
 	}))
@@ -104,7 +109,7 @@ func newSite(t *testing.T) *site {
 		engine.Close()
 		c.NoError(st.Close())
 	})
-	return &site{c: c, url: ts.URL}
+	return &site{c: c, url: ts.URL, library: lib, libraryDir: libraryDir}
 }
 
 func (s *site) client() *client {

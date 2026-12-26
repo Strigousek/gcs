@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 
 func newEngine(t *testing.T, timeout time.Duration, memoryLimit uint64) *sheet.Engine {
 	t.Helper()
-	engine := sheet.NewEngine(t.TempDir(), timeout, memoryLimit)
+	engine := sheet.NewEngine(t.TempDir(), t.TempDir(), timeout, memoryLimit)
 	t.Cleanup(engine.Close)
 	return engine
 }

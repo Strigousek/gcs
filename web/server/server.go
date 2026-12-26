@@ -11,6 +11,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -18,6 +19,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/richardwilkes/gcs/v5/web/library"
 	"github.com/richardwilkes/gcs/v5/web/sheet"
 	"github.com/richardwilkes/gcs/v5/web/store"
 )
@@ -61,6 +63,8 @@ func fail(status int, code string) error {
 type Server struct {
 	store     *store.Store
 	engine    *sheet.Engine
+	library   *library.Library
+	ctx       context.Context //nolint:containedctx // For work that outlives the request that starts it
 	setupCode string
 	dummyHash string
 	logins    loginLimiter
@@ -68,9 +72,19 @@ type Server struct {
 	handler   http.Handler
 }
 
-// New creates a Server. The setup code is what creating the first user requires, and ui holds the built client.
-func New(st *store.Store, engine *sheet.Engine, setupCode string, ui fs.FS) *Server {
-	s := &Server{store: st, engine: engine, setupCode: setupCode, hashing: make(chan struct{}, maxConcurrentHashes)}
+// New creates a Server. The context ends the work that goes on in the background, the setup code is what creating the
+// first user requires, and ui holds the built client.
+func New(ctx context.Context, st *store.Store, engine *sheet.Engine, lib *library.Library, setupCode string,
+	ui fs.FS,
+) *Server {
+	s := &Server{
+		ctx:       ctx,
+		store:     st,
+		engine:    engine,
+		library:   lib,
+		setupCode: setupCode,
+		hashing:   make(chan struct{}, maxConcurrentHashes),
+	}
 	s.dummyHash = s.hashPassword("no user has this password")
 	mux := http.NewServeMux()
 	public := func(pattern string, f func(w http.ResponseWriter, r *http.Request) error) {
@@ -118,6 +132,10 @@ func New(st *store.Store, engine *sheet.Engine, setupCode string, ui fs.FS) *Ser
 	private("POST /api/characters/{id}/redo", s.redo)
 	private("GET /api/characters/{id}/file", s.downloadCharacter)
 	private("DELETE /api/characters/{id}", s.deleteCharacter)
+	private("POST /api/characters/{id}/parts", s.getParts)
+	private("GET /api/library", s.getLibrary)
+	private("GET /api/library/items", s.searchLibrary)
+	gmOnly("POST /api/library/update", s.updateLibrary)
 	public("/api/", func(http.ResponseWriter, *http.Request) error {
 		return fail(http.StatusNotFound, codeNotFound)
 	})

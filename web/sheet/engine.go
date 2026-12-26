@@ -32,6 +32,7 @@ type Engine struct {
 	turn        chan struct{}
 	worker      *worker
 	dataDir     string
+	libraryDir  string
 	timeout     time.Duration
 	memoryLimit uint64
 }
@@ -44,10 +45,16 @@ type worker struct {
 	done    chan struct{} // Closed once the process has ended
 }
 
-// NewEngine creates an Engine that keeps the GCS settings in dataDir and allows each file the given time and, on Linux
+// NewEngine creates an Engine that keeps the GCS settings in dataDir, takes library items from libraryDir and allows each file the given time and, on Linux
 // only, a worker the given bytes of memory. A memoryLimit of 0 is none.
-func NewEngine(dataDir string, timeout time.Duration, memoryLimit uint64) *Engine {
-	return &Engine{turn: make(chan struct{}, 1), dataDir: dataDir, timeout: timeout, memoryLimit: memoryLimit}
+func NewEngine(dataDir, libraryDir string, timeout time.Duration, memoryLimit uint64) *Engine {
+	return &Engine{
+		turn:        make(chan struct{}, 1),
+		dataDir:     dataDir,
+		libraryDir:  libraryDir,
+		timeout:     timeout,
+		memoryLimit: memoryLimit,
+	}
 }
 
 // Load recalculates the character file in data and returns its sheet. It fails with an error that wraps ErrInvalid or
@@ -73,35 +80,33 @@ func (e *Engine) New(ctx context.Context, name, player, points, reason string) (
 	return e.exchange(ctx, &message{kind: requestNew, head: head})
 }
 
-func (e *Engine) exchange(ctx context.Context, request *message) (*Sheet, []byte, error) {
-	select {
-	case e.turn <- struct{}{}:
-	case <-ctx.Done():
-		return nil, nil, ctx.Err()
-	}
-	defer func() { <-e.turn }()
-	if e.worker != nil && !e.worker.alive() {
-		e.stop()
-	}
-	if e.worker == nil {
-		if err := e.start(); err != nil {
-			return nil, nil, fmt.Errorf("unable to start the sheet worker: %w", err)
-		}
-	}
-	reply, err := e.worker.exchange(e.timeout, request)
+// Parts returns what there is to decide about the library item that an edit, in the JSON form the client sends it in,
+// would put on the character in data. It fails as Edit does.
+func (e *Engine) Parts(ctx context.Context, data, change []byte) ([]*Part, error) {
+	reply, err := e.request(ctx, &message{kind: requestParts, head: change, body: data})
 	if err != nil {
-		e.stop()
-		return nil, nil, fmt.Errorf("%w: %w", ErrTooCostly, err)
+		return nil, err
 	}
-	switch reply.kind {
-	case replyInvalid:
-		return nil, nil, fmt.Errorf("%w: %s", ErrInvalid, reply.head)
-	case replyRejected:
-		var rejected EditError
-		if err = json.Unmarshal(reply.head, &rejected); err != nil {
-			return nil, nil, err
-		}
-		return nil, nil, &rejected
+	var parts []*Part
+	err = json.Unmarshal(reply.head, &parts)
+	return parts, err
+}
+
+// Library returns everything in the library that can be put on a character.
+func (e *Engine) Library(ctx context.Context) ([]*LibraryItem, error) {
+	reply, err := e.request(ctx, &message{kind: requestLibrary})
+	if err != nil {
+		return nil, err
+	}
+	var items []*LibraryItem
+	err = json.Unmarshal(reply.head, &items)
+	return items, err
+}
+
+func (e *Engine) exchange(ctx context.Context, request *message) (*Sheet, []byte, error) {
+	reply, err := e.request(ctx, request)
+	if err != nil {
+		return nil, nil, err
 	}
 	var sheet Sheet
 	if err = json.Unmarshal(reply.head, &sheet); err != nil {
@@ -111,6 +116,39 @@ func (e *Engine) exchange(ctx context.Context, request *message) (*Sheet, []byte
 		return &sheet, nil, nil
 	}
 	return &sheet, reply.body, nil
+}
+
+func (e *Engine) request(ctx context.Context, request *message) (*message, error) {
+	select {
+	case e.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-e.turn }()
+	if e.worker != nil && !e.worker.alive() {
+		e.stop()
+	}
+	if e.worker == nil {
+		if err := e.start(); err != nil {
+			return nil, fmt.Errorf("unable to start the sheet worker: %w", err)
+		}
+	}
+	reply, err := e.worker.exchange(e.timeout, request)
+	if err != nil {
+		e.stop()
+		return nil, fmt.Errorf("%w: %w", ErrTooCostly, err)
+	}
+	switch reply.kind {
+	case replyInvalid:
+		return nil, fmt.Errorf("%w: %s", ErrInvalid, reply.head)
+	case replyRejected:
+		var rejected EditError
+		if err = json.Unmarshal(reply.head, &rejected); err != nil {
+			return nil, err
+		}
+		return nil, &rejected
+	}
+	return reply, nil
 }
 
 // Close ends the worker process. The Engine must not be in use.
@@ -126,7 +164,7 @@ func (e *Engine) start() error {
 		return err
 	}
 	cmd := exec.Command(path)
-	cmd.Env = append(os.Environ(), workerDataDirEnv+"="+e.dataDir,
+	cmd.Env = append(os.Environ(), workerDataDirEnv+"="+e.dataDir, workerLibraryDirEnv+"="+e.libraryDir,
 		workerMemoryLimitEnv+"="+strconv.FormatUint(e.memoryLimit, 10))
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()

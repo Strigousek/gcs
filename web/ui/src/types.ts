@@ -1,4 +1,4 @@
-// These mirror the JSON of web/sheet and web/store/store.go.
+// These mirror the JSON of web/sheet, web/store/store.go and web/library/library.go.
 
 export interface User {
   id: number
@@ -240,3 +240,55 @@ export type Edit =
   | { op: 'delete'; list: ListName; id: string }
   | { op: 'shift'; list: ListName; id: string; delta: number }
   | { op: 'move'; list: ListName; id: string; to: ListName; parent: string }
+  | { op: 'take'; list: ListName; parent: string; file: string; id: string; answers: Answers }
+
+/** What was decided about each part of a library item, by the part's ID. */
+export type Answers = Record<string, { fields: FieldChanges; names: Record<string, string> }>
+
+export interface LibraryStatus {
+  updated?: string
+  busy: '' | 'downloading' | 'reading'
+  problem: string
+  books: string[]
+  items: number
+  progress: number
+  /** Whether it is one the server downloads. */
+  updatable: boolean
+}
+
+export interface LibraryItem {
+  id: string
+  file: string
+  list: ListName
+  name: string
+  group: string
+  notes: string
+  pageRef: string
+  points: string
+  pointsPerLevel: string
+  difficulty: string
+  colleges: string
+  value: string
+  weight: string
+  techLevel: string
+  tags: string[]
+  container: boolean
+}
+
+export interface Part {
+  id: string
+  name: string
+  container: boolean
+  fields: Record<string, FieldValue>
+  questions: Question[]
+}
+
+export interface Question {
+  key: string
+  label: string
+  tip: string
+  value: string
+  options: string[]
+  freeForm: boolean
+  required: boolean
+}
