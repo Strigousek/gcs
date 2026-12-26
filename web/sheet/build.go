@@ -425,17 +425,15 @@ func buildTraits(e *gurps.Entity) []*Trait {
 			problem = contradiction
 		}
 		result = append(result, &Trait{
-			Item: Item{
-				ID:        t.TID,
-				Depth:     t.Depth(),
-				Container: t.Container(),
-				Name:      t.String(),
-				Modifiers: t.ModifierNotes(),
-				Notes:     t.Notes(),
-				Problem:   strings.TrimSpace(problem),
-				PageRef:   t.PageRef,
-				Tags:      copyTags(t.Tags),
-			},
+			ID:        t.TID,
+			Depth:     t.Depth(),
+			Container: t.Container(),
+			Name:      t.String(),
+			Modifiers: t.ModifierNotes(),
+			Notes:     t.Notes(),
+			Problem:   strings.TrimSpace(problem),
+			PageRef:   t.PageRef,
+			Tags:      copyTags(t.Tags),
 			UserNotes: t.UserDescWithReplacements(),
 			Points:    t.AdjustedPoints(nil).Comma(),
 			Disabled:  t.EffectivelyDisabled(),
@@ -449,17 +447,15 @@ func buildSkills(e *gurps.Entity) []*Skill {
 	result := []*Skill{}
 	gurps.Traverse(func(s *gurps.Skill) bool {
 		skill := &Skill{
-			Item: Item{
-				ID:        s.TID,
-				Depth:     s.Depth(),
-				Container: s.Container(),
-				Name:      s.String(),
-				Modifiers: s.ModifierNotes(),
-				Notes:     s.Notes(),
-				Problem:   strings.TrimSpace(s.UnsatisfiedReason),
-				PageRef:   s.PageRef,
-				Tags:      copyTags(s.Tags),
-			},
+			ID:            s.TID,
+			Depth:         s.Depth(),
+			Container:     s.Container(),
+			Name:          s.String(),
+			Modifiers:     s.ModifierNotes(),
+			Notes:         s.Notes(),
+			Problem:       strings.TrimSpace(s.UnsatisfiedReason),
+			PageRef:       s.PageRef,
+			Tags:          copyTags(s.Tags),
 			Level:         s.CalculateLevel(nil).LevelAsString(s.Container()),
 			RelativeLevel: s.RelativeLevel(),
 			Points:        s.PointsCost().Comma(),
@@ -477,23 +473,19 @@ func buildSpells(e *gurps.Entity) []*Spell {
 	result := []*Spell{}
 	gurps.Traverse(func(s *gurps.Spell) bool {
 		spell := &Spell{
-			Skill: Skill{
-				Item: Item{
-					ID:        s.TID,
-					Depth:     s.Depth(),
-					Container: s.Container(),
-					Name:      s.String(),
-					Modifiers: s.ModifierNotes(),
-					Notes:     joinLines(s.Notes(), s.Rituals()),
-					Problem:   strings.TrimSpace(s.UnsatisfiedReason),
-					PageRef:   s.PageRef,
-					Tags:      copyTags(s.Tags),
-				},
-				Level:         s.CalculateLevel().LevelAsString(s.Container()),
-				RelativeLevel: s.RelativeLevel(),
-				Points:        s.PointsCost().Comma(),
-			},
-			Colleges: copyTags(s.CollegeWithReplacements()),
+			ID:            s.TID,
+			Depth:         s.Depth(),
+			Container:     s.Container(),
+			Name:          s.String(),
+			Modifiers:     s.ModifierNotes(),
+			Notes:         joinLines(s.Notes(), s.Rituals()),
+			Problem:       strings.TrimSpace(s.UnsatisfiedReason),
+			PageRef:       s.PageRef,
+			Tags:          copyTags(s.Tags),
+			Level:         s.CalculateLevel().LevelAsString(s.Container()),
+			RelativeLevel: s.RelativeLevel(),
+			Points:        s.PointsCost().Comma(),
+			Colleges:      copyTags(s.CollegeWithReplacements()),
 		}
 		if !s.Container() {
 			spell.Difficulty = s.Difficulty.Description(e)
@@ -515,17 +507,15 @@ func buildEquipment(e *gurps.Entity, list []*gurps.Equipment, carried bool) []*E
 	result := []*Equipment{}
 	gurps.Traverse(func(eqp *gurps.Equipment) bool {
 		result = append(result, &Equipment{
-			Item: Item{
-				ID:        eqp.TID,
-				Depth:     eqp.Depth(),
-				Container: eqp.Container(),
-				Name:      eqp.String(),
-				Modifiers: eqp.ModifierNotes(),
-				Notes:     eqp.Notes(),
-				Problem:   strings.TrimSpace(eqp.UnsatisfiedReason),
-				PageRef:   eqp.PageRef,
-				Tags:      copyTags(eqp.Tags),
-			},
+			ID:             eqp.TID,
+			Depth:          eqp.Depth(),
+			Container:      eqp.Container(),
+			Name:           eqp.String(),
+			Modifiers:      eqp.ModifierNotes(),
+			Notes:          eqp.Notes(),
+			Problem:        strings.TrimSpace(eqp.UnsatisfiedReason),
+			PageRef:        eqp.PageRef,
+			Tags:           copyTags(eqp.Tags),
 			Quantity:       eqp.Quantity.Comma(),
 			Equipped:       carried && eqp.ReallyEquipped(),
 			Uses:           eqp.ResolvedUses(),
@@ -545,14 +535,14 @@ func buildEquipment(e *gurps.Entity, list []*gurps.Equipment, carried bool) []*E
 func buildNotes(e *gurps.Entity) []*Note {
 	result := []*Note{}
 	gurps.Traverse(func(n *gurps.Note) bool {
-		result = append(result, &Note{Item: Item{
+		result = append(result, &Note{
 			ID:        n.TID,
 			Depth:     n.Depth(),
 			Container: n.Container(),
 			Name:      n.String(),
 			PageRef:   n.PageRef,
 			Tags:      copyTags(n.Tags),
-		}})
+		})
 		return false
 	}, false, false, e.Notes...)
 	return result

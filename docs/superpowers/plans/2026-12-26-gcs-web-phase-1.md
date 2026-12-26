@@ -1,6 +1,6 @@
 # GCS na webu, fáze 1: plán implementace
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Přihlášený hráč nahraje `.gcs`, vidí v prohlížeči celý přepočítaný deník a soubor si zase stáhne; GM vidí všechny.
 
@@ -32,9 +32,9 @@
 
 **Produces:** `sheet.Init(dataDir string)`, `sheet.Load(data []byte) (*Sheet, error)`, `sheet.ErrInvalid`. JSON v camelCase; čísla, která mají jednotku nebo formát, jsou text.
 
-- [ ] Testy: `issue767.gcs` dá jméno `Issue 767` a ST `10`; hodnoty se rovnají přímému dotazu do jádra; poškozený JSON, prázdný soubor a jiný typ souboru vrátí `ErrInvalid`; souběžné načtení projde s `-race`
-- [ ] Implementace: `fs.FS` nad bajty, jeden `sync.Mutex`, `recover` na chybu
-- [ ] Commit
+- [x] Testy: `issue767.gcs` dá jméno `Issue 767` a ST `10`; hodnoty se rovnají přímému dotazu do jádra; poškozený JSON, prázdný soubor a jiný typ souboru vrátí `ErrInvalid`; souběžné načtení projde s `-race`
+- [x] Implementace: `fs.FS` nad bajty, jeden `sync.Mutex`, `recover` na chybu
+- [x] Commit
 
 ### Task 2: Úložiště (`web/store`)
 
@@ -42,8 +42,8 @@
 
 **Produces:** `Open(path)`, `User{ID, Name, Role}`, `Character{ID, OwnerID, OwnerName, Name, Points, UpdatedAt}`; metody `CreateFirstUser`, `CreateUser`, `UserByName`, `Users`, `SetPassword`, `CreateSession`, `SessionUser`, `DeleteSession`, `AddCharacter`, `Characters(ownerID)` (0 = všechny), `Character`, `CharacterData`, `DeleteCharacter`; `ErrNotFound`, `ErrExists`
 
-- [ ] Testy: data přežijí znovuotevření; první uživatel jde založit jen jednou; jména bez ohledu na velikost písmen; vypršelé přihlášení neplatí; `SetPassword` ruší ostatní přihlášení; bajty postavy se vrátí beze změny
-- [ ] Implementace, commit
+- [x] Testy: data přežijí znovuotevření; první uživatel jde založit jen jednou; jména bez ohledu na velikost písmen; vypršelé přihlášení neplatí; `SetPassword` ruší ostatní přihlášení; bajty postavy se vrátí beze změny
+- [x] Implementace, commit
 
 ### Task 3: HTTP API (`web/server`, `cmd/gcsweb`)
 
@@ -62,20 +62,20 @@
 | `GET /api/characters/{id}` | vlastník, GM | `{character, sheet}` |
 | `GET /api/characters/{id}/file`, `DELETE /api/characters/{id}` | vlastník, GM | soubor / 204 |
 
-- [ ] Testy: celý průchod; práva pro každou cestu; špatný kód; limit pokusů; cizí origin; velikost; název souboru; stažené bajty se shodují
-- [ ] Implementace, commit
+- [x] Testy: celý průchod; práva pro každou cestu; špatný kód; limit pokusů; cizí origin; velikost; název souboru; stažené bajty se shodují
+- [x] Implementace, commit
 
 ### Task 4: Rozhraní (`web/ui`)
 
 **Files:** Create `web/ui` (Vite projekt), `web/ui/embed.go`
 
-- [ ] Testy (Vitest): vypršelé přihlášení vede na přihlášení; tabulka schová obsah zabalené skupiny; chyby mají český text
-- [ ] Obrazovky: první spuštění, přihlášení, postavy, deník, hráči (GM), změna hesla
-- [ ] Commit
+- [x] Testy (Vitest): vypršelé přihlášení vede na přihlášení; tabulka schová obsah zabalené skupiny; chyby mají český text
+- [x] Obrazovky: první spuštění, přihlášení, postavy, deník, hráči (GM), změna hesla
+- [x] Commit
 
 ### Task 5: Sestavení a ověření
 
 **Files:** Create `web/build.sh`, `web/Dockerfile`, `web/README.md`
 
-- [ ] Sestavit binárku, projít ji v Chromiu na šířce počítače i mobilu, zkontrolovat snímky
-- [ ] `go test ./...`, race testy, lint pro tři systémy, commit a push
+- [x] Sestavit binárku, projít ji v Chromiu na šířce počítače i mobilu, zkontrolovat snímky
+- [x] `go test ./...`, race testy, lint pro tři systémy, commit a push

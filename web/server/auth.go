@@ -158,7 +158,7 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure would keep it from working over plain HTTP
 		Name:     sessionCookie,
 		Value:    token,
 		Path:     "/",
