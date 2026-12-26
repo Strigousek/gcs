@@ -69,9 +69,8 @@ type Character struct {
 
 // File is a character file as of a version.
 type File struct {
-	LastEdit string // The key of the last edit
-	Data     []byte
-	Version  int64
+	Data    []byte
+	Version int64
 }
 
 // Store is the database. It is safe for concurrent use.
@@ -115,6 +114,16 @@ CREATE TABLE revisions (
 	points TEXT NOT NULL,
 	data BLOB NOT NULL,
 	PRIMARY KEY (character_id, position)
+) STRICT;
+`, `
+ALTER TABLE characters DROP COLUMN last_edit;
+ALTER TABLE characters ADD COLUMN creation_key TEXT;
+CREATE UNIQUE INDEX characters_creation ON characters(owner_id, creation_key);
+CREATE TABLE edits (
+	id INTEGER PRIMARY KEY,
+	character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	UNIQUE (character_id, key)
 ) STRICT;
 `}
 
@@ -284,11 +293,14 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
-// AddCharacter stores a character file and returns its ID.
-func (s *Store) AddCharacter(ctx context.Context, ownerID int64, name, points string, data []byte) (int64, error) {
+// AddCharacter stores a character file and returns its ID. If the owner already has a character that was added with the
+// key, it returns that one's instead. The key can be empty.
+func (s *Store) AddCharacter(ctx context.Context, ownerID int64, key, name, points string, data []byte) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx, `INSERT INTO characters (owner_id, name, points, updated, data)
-		VALUES (?, ?, ?, ?, ?) RETURNING id`, ownerID, name, points, s.now().UnixMilli(), data).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `INSERT INTO characters (owner_id, creation_key, name, points, updated, data)
+		VALUES (?, nullif(?, ''), ?, ?, ?, ?)
+		ON CONFLICT (owner_id, creation_key) DO UPDATE SET creation_key = excluded.creation_key RETURNING id`,
+		ownerID, key, name, points, s.now().UnixMilli(), data).Scan(&id)
 	return id, err
 }
 
@@ -336,8 +348,7 @@ func (s *Store) Character(ctx context.Context, id int64) (*Character, error) {
 // CharacterFile returns the character's file, exactly as it was stored.
 func (s *Store) CharacterFile(ctx context.Context, id int64) (*File, error) {
 	var f File
-	err := s.db.QueryRowContext(ctx, "SELECT data, version, last_edit FROM characters WHERE id = ?", id).
-		Scan(&f.Data, &f.Version, &f.LastEdit)
+	err := s.db.QueryRowContext(ctx, "SELECT data, version FROM characters WHERE id = ?", id).Scan(&f.Data, &f.Version)
 	if err != nil {
 		return nil, notFound(err)
 	}

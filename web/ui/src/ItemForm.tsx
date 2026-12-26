@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { newKey, toApiError } from './api'
 import type { Editor } from './editor'
-import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs } from './forms'
+import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs, toggleOption } from './forms'
 import { t } from './strings'
-import type { FieldValue, Item, ListName, Option, Sheet } from './types'
+import type { Edit, FieldValue, Item, ListName, Option, Sheet } from './types'
 import { Form } from './ui'
 
 /** What the open form is for. */
@@ -38,6 +39,40 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   )
 }
 
+/**
+ * Returns a function that makes a form's changes in order and throws if one fails. Submitting the same changes again
+ * then repeats none that the server has made after all. If the form has been closed meanwhile, the sheet shows the
+ * failure instead.
+ */
+function useApply(editor: Editor): (edits: Edit[]) => Promise<void> {
+  const sent = useRef(new Map<string, { content: string; key: string }>())
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
+  return async (edits) => {
+    const keyed = edits.map((edit) => {
+      const content = JSON.stringify(edit)
+      const before = sent.current.get(edit.op)
+      const key = before?.content === content ? before.key : newKey()
+      sent.current.set(edit.op, { content, key })
+      return { edit, key }
+    })
+    for (const [index, { edit, key }] of keyed.entries()) {
+      try {
+        await editor.apply(edit, key)
+      } catch (reason) {
+        const error = toApiError(reason)
+        if (closed.current) editor.report(keyed.slice(index).map((one) => ({ ...one, error })))
+        throw error
+      }
+    }
+  }
+}
+
 function ItemForm(props: {
   target: Extract<FormTarget, { list: ListName }>
   sheet: Sheet
@@ -57,6 +92,7 @@ function ItemForm(props: {
     return Math.max(0, options.findIndex((one) => one.list === list && one.parent === parent))
   })
   const [place, setPlace] = useState(initialPlace)
+  const apply = useApply(editor)
 
   async function submit() {
     const { list: to, parent } = options[place]
@@ -64,11 +100,13 @@ function ItemForm(props: {
       const fields = changedFields({}, values)
       if (to !== 'carried') delete fields.equipped
       if (fields.uses === '') fields.uses = fields.maxUses // Nobody wants a new item to be used up
-      await editor.apply({ op: 'add', list: to, parent, container, fields })
+      await apply([{ op: 'add', list: to, parent, container, fields }])
     } else {
       const fields = changedFields(before, values)
-      if (Object.keys(fields).length) await editor.apply({ op: 'edit', list, id: item.id, fields })
-      if (place !== initialPlace) await editor.apply({ op: 'move', list, id: item.id, to, parent })
+      const edits: Edit[] = []
+      if (Object.keys(fields).length) edits.push({ op: 'edit', list, id: item.id, fields })
+      if (place !== initialPlace) edits.push({ op: 'move', list, id: item.id, to, parent })
+      await apply(edits)
     }
     onClose()
   }
@@ -111,9 +149,10 @@ function ProfileForm({ sheet, editor, onClose }: { sheet: Sheet; editor: Editor;
     profileSpecs.map(({ name }) => [name, String(sheet.profile[name as keyof Sheet['profile']] ?? '')]),
   ) as Record<string, FieldValue>)
   const [values, setValues] = useState(before)
+  const apply = useApply(editor)
   async function submit() {
     const fields = changedFields(before, values)
-    if (Object.keys(fields).length) await editor.apply({ op: 'profile', fields })
+    if (Object.keys(fields).length) await apply([{ op: 'profile', fields }])
     onClose()
   }
   return (
@@ -128,11 +167,12 @@ function ProfileForm({ sheet, editor, onClose }: { sheet: Sheet; editor: Editor;
 function PointsForm({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const [value, setValue] = useState('')
   const [reason, setReason] = useState('')
+  const apply = useApply(editor)
   return (
     <Dialog title={t.addPoints} onClose={onClose}>
       <Form
         submit={async () => {
-          await editor.apply({ op: 'points', value, reason })
+          await apply([{ op: 'points', value, reason }])
           onClose()
         }}
         label={t.save}
@@ -202,14 +242,13 @@ function FieldInput(props: {
         <fieldset className="wide">
           <legend>{label}</legend>
           {(value as Option[]).map((one) => (one.container
-            ? <p key={one.id} style={{ paddingInlineStart: `${one.depth * 1.1}rem` }}>{one.name}</p>
+            ? <p key={one.id} style={{ paddingInlineStart: `${one.depth * 1.1}rem` }}>{one.name}{one.choice && ` – ${t.choices[one.choice]}`}</p>
             : (
               <label key={one.id} className="check" style={{ paddingInlineStart: `${one.depth * 1.1}rem` }}>
                 <input
                   type="checkbox"
                   checked={one.enabled}
-                  onChange={(event) => onChange((value as Option[]).map((other) => (
-                    other.id === one.id ? { ...other, enabled: event.target.checked } : other)))}
+                  onChange={(event) => onChange(toggleOption(value as Option[], one.id, event.target.checked))}
                 />
                 {one.name}
               </label>

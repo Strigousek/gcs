@@ -49,9 +49,9 @@ stejná omezení (hlavičky, lint pro tři systémy, žádné změny v `model/` 
 
 ## Úkoly
 
-- [ ] 1. `web/sheet`: `fields.go`, `edit.go`, protokol pracovního procesu, `Engine.Edit`, `Engine.New`; testy každé změny,
+- [x] 1. `web/sheet`: `fields.go`, `edit.go`, protokol pracovního procesu, `Engine.Edit`, `Engine.New`; testy každé změny,
   mezí, chybných vstupů, zpětného načtení
-- [ ] 2. `web/store`: migrace, `SaveEdit`, `Undo`, `Redo`; testy historie, souběhu, limitů a upgradu databáze z fáze 1
-- [ ] 3. `web/server`: cesty, oprávnění, opakování při souběhu, klíč změny; testy
-- [ ] 4. `web/ui`: fronta změn, hraní (HP, FP, použití, nasazení), režim úprav, formuláře, vrácení, nová postava; testy
-- [ ] 5. Průchod v prohlížeči na počítači i mobilu, nezávislá kontrola, lint pro tři systémy, push
+- [x] 2. `web/store`: migrace, `SaveEdit`, `Undo`, `Redo`; testy historie, souběhu, limitů a upgradu databáze z fáze 1
+- [x] 3. `web/server`: cesty, oprávnění, opakování při souběhu, klíč změny; testy
+- [x] 4. `web/ui`: fronta změn, hraní (HP, FP, použití, nasazení), režim úprav, formuláře, vrácení, nová postava; testy
+- [x] 5. Průchod v prohlížeči na počítači i mobilu, nezávislá kontrola, lint pro tři systémy, push

@@ -1,15 +1,17 @@
-import { api, ApiError } from './api'
+import { api, ApiError, newKey, toApiError } from './api'
 import type { Edit, Opened } from './types'
 
 interface Job {
   run: () => Promise<Opened | undefined>
   edit?: Edit
   key: string
+  /** Whether the server may have done it already, so that nothing can be added to it. */
+  repeated?: boolean
   /** Set for a job whose caller waits for the outcome. The editor itself reports the failure of any other. */
   settle?: (error?: unknown) => void
 }
 
-interface Failure {
+export interface Failure {
   edit?: Edit
   key: string
   error: ApiError
@@ -28,11 +30,6 @@ function target(edit: Edit): string | undefined {
   if (edit.op === 'pool') return `pool ${edit.id}`
   if (edit.op === 'adjust') return `${edit.list} ${edit.id} ${edit.field}`
   return undefined
-}
-
-// Not crypto.randomUUID, which browsers only offer over HTTPS and on localhost.
-function newKey(): string {
-  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('')
 }
 
 /**
@@ -58,13 +55,22 @@ export class Editor {
   private update(change: Partial<EditorState>) {
     this.state = { ...this.state, ...change }
     for (const listener of this.listeners) listener()
+    changed()
+  }
+
+  get unsaved(): boolean {
+    return this.queue.length > 0 || this.state.failures.length > 0
   }
 
   async load() {
     try {
-      this.update({ opened: await api.character(this.id), loadError: '' })
+      const opened = await api.character(this.id)
+      // A change may have been saved meanwhile.
+      const latest = opened.character.version >= this.version() ? opened : this.state.opened
+      this.update({ opened: latest, loadError: '' })
     } catch (error) {
-      this.update({ loadError: toApiError(error).code })
+      const { code } = toApiError(error)
+      this.update({ opened: code === 'not_found' ? undefined : this.state.opened, loadError: code })
     }
   }
 
@@ -80,10 +86,10 @@ export class Editor {
     }
   }
 
-  /** Makes a change and reports a failure to the caller. */
-  apply(edit: Edit): Promise<void> {
+  /** Makes a change and reports a failure to the caller, who can repeat it with the same key. */
+  apply(edit: Edit, key: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.push(this.job(edit, newKey(), (error) => (error ? reject(error) : resolve())))
+      this.push(this.job(edit, key, (error) => (error ? reject(error) : resolve())))
     })
   }
 
@@ -91,7 +97,7 @@ export class Editor {
   send(edit: Edit) {
     const last = this.queue.at(-1)
     // The first one is on its way already.
-    if (this.queue.length > 1 && last?.edit && !last.settle && 'delta' in last.edit && 'delta' in edit &&
+    if (this.queue.length > 1 && last?.edit && !last.settle && !last.repeated && 'delta' in last.edit && 'delta' in edit &&
       target(edit) && target(last.edit) === target(edit)) {
       const merged = { ...last.edit, delta: last.edit.delta + edit.delta }
       this.queue[this.queue.length - 1] = this.job(merged, last.key)
@@ -102,17 +108,22 @@ export class Editor {
   }
 
   undo() {
-    this.push({ key: '', run: () => api.undo(this.id, this.version()) })
+    this.push({ key: '', run: async () => (this.character()?.canUndo ? api.undo(this.id, this.version()) : undefined) })
   }
 
   redo() {
-    this.push({ key: '', run: () => api.redo(this.id, this.version()) })
+    this.push({ key: '', run: async () => (this.character()?.canRedo ? api.redo(this.id, this.version()) : undefined) })
   }
 
   sendFailedAgain() {
     const { failures } = this.state
     this.update({ failures: [] })
-    for (const { edit, key } of failures) if (edit) this.push(this.job(edit, key))
+    for (const { edit, key } of failures) if (edit) this.push({ ...this.job(edit, key), repeated: true })
+  }
+
+  /** Shows failures of changes whose caller is gone. */
+  report(failures: Failure[]) {
+    this.update({ failures: [...this.state.failures, ...failures] })
   }
 
   dismissFailures() {
@@ -131,8 +142,12 @@ export class Editor {
     return value
   }
 
+  private character() {
+    return this.state.opened?.character
+  }
+
   private version(): number {
-    return this.state.opened?.character.version ?? 0
+    return this.character()?.version ?? 0
   }
 
   private job(edit: Edit, key: string, settle?: Job['settle']): Job {
@@ -168,6 +183,38 @@ export class Editor {
   }
 }
 
-function toApiError(error: unknown): ApiError {
-  return error instanceof ApiError ? error : new ApiError('internal')
+// The editors outlive the pages that show them, so that leaving a page or logging in again loses no changes.
+const editors = new Map<number, Editor>()
+const unsavedListeners = new Set<() => void>()
+let unsaved: readonly Editor[] = []
+
+export function editorFor(id: number): Editor {
+  const editor = editors.get(id) ?? new Editor(id)
+  editors.set(id, editor)
+  return editor
+}
+
+/** Drops everything, for the next user not to see it. */
+export function forgetEditors() {
+  editors.clear()
+  changed()
+}
+
+/** Returns the editors with changes that are not saved. */
+export function unsavedEditors(): readonly Editor[] {
+  return unsaved
+}
+
+export function subscribeUnsaved(listener: () => void) {
+  unsavedListeners.add(listener)
+  return () => {
+    unsavedListeners.delete(listener)
+  }
+}
+
+function changed() {
+  const now = [...editors.values()].filter((editor) => editor.unsaved)
+  if (now.length === unsaved.length && now.every((editor, index) => editor === unsaved[index])) return
+  unsaved = now
+  for (const listener of unsavedListeners) listener()
 }

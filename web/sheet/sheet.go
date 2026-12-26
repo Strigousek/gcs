@@ -12,8 +12,11 @@ package sheet
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	pseudorand "math/rand/v2"
 
 	"github.com/richardwilkes/gcs/v5/model/gurps"
 	"github.com/richardwilkes/gcs/v5/model/jio"
@@ -37,6 +40,10 @@ func parse(data []byte) (*gurps.Entity, error) {
 	if err = jio.CheckHeader(header, gurps.CharacterDataKind, jio.MinimumDataVersion); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
+	// Items in files of older versions get new IDs. They must be the same each time, for an edit to find its item.
+	random := rand.Reader
+	rand.Reader = pseudorand.NewChaCha8(sha256.Sum256(data))
+	defer func() { rand.Reader = random }()
 	var entity gurps.Entity
 	entity.DiscardCaches()
 	if err = jio.Unmarshal(data, &entity); err != nil {

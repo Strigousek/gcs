@@ -93,6 +93,9 @@ func TestEditIsNotRepeated(t *testing.T) {
 	again := gm.open("POST", path+"/edits", hit("a"))
 	s.c.Equal("9", again.hp())
 	s.c.Equal(first.Character.Version, again.Character.Version)
+	gm.open("POST", path+"/edits", hit("other"))
+	s.c.Equal("8", gm.open("POST", path+"/edits", hit("a")).hp())
+	first = gm.open("GET", path, "")
 	heal := gm.open("POST", path+"/edits", `{"key":"b","edit":{"op":"pool","id":"hp","delta":0}}`)
 	s.c.Equal(first.Character.Version, heal.Character.Version)
 }
@@ -119,9 +122,12 @@ func TestInvalidEditsChangeNothing(t *testing.T) {
 func TestNewCharacter(t *testing.T) {
 	s := newSite(t)
 	player := s.player(s.gm(), "Jana")
-	s.c.Equal("bad_name", player.do("POST", "/api/characters/new", `{"name":" ","points":"100"}`).errorCode())
-	s.c.Equal("bad_number", player.do("POST", "/api/characters/new", `{"name":"x","points":"x"}`).errorCode())
-	rsp := player.do("POST", "/api/characters/new", `{"name":"Řehoř","points":"100","reason":"Start"}`)
+	s.c.Equal("bad_name", player.do("POST", "/api/characters/new", `{"key":"a","name":" ","points":"100"}`).errorCode())
+	s.c.Equal("bad_number", player.do("POST", "/api/characters/new", `{"key":"a","name":"x","points":"x"}`).errorCode())
+	s.c.Equal("invalid_request", player.do("POST", "/api/characters/new", `{"name":"x","points":"1"}`).errorCode())
+	request := `{"key":"a","name":"Řehoř","points":"100","reason":"Start"}`
+	rsp := player.do("POST", "/api/characters/new", request)
+	s.c.Equal(rsp.body, player.do("POST", "/api/characters/new", request).body)
 	s.c.Equal(http.StatusCreated, rsp.status, rsp.body)
 	var c store.Character
 	s.c.NoError(json.Unmarshal([]byte(rsp.body), &c))

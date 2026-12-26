@@ -10,6 +10,7 @@
 package sheet_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -278,6 +279,89 @@ func TestEditEquipment(t *testing.T) {
 	g.rejects("bad_value", "value", `{"op":"edit","list":"other","id":"$Horse","fields":{"value":"a lot"}}`)
 	g.rejects("bad_weight", "weight", `{"op":"add","list":"carried","parent":"$Bag","fields":{"name":"X","weight":"a lot"}}`)
 	g.rejects("bad_edit", "equipped", `{"op":"edit","list":"other","id":"$Horse","fields":{"equipped":true}}`)
+}
+
+func TestNumbersWithCommas(t *testing.T) {
+	g := newGame(t)
+	set := func(field, value string) string {
+		return fmt.Sprintf(`{"op":"edit","list":"other","id":"$Horse","fields":{%q:%q}}`, field, value)
+	}
+	for _, one := range []struct{ value, cost string }{
+		{"1,5 + 2,5", "4"},
+		{",5", "0.5"},
+		{"1,234.5", "1,234.5"},
+		{"1,234,567", "1,234,567"},
+		{"0,125", "0.125"},
+		{"Math.max(1,5)", "5"},
+	} {
+		g.edit(set("value", one.value))
+		g.c.Equal(one.cost, g.sheet.Other[0].Cost, one.value)
+	}
+	g.edit(set("weight", ",5 kg"))
+	g.c.Equal("1 lb", g.sheet.Other[0].Weight)
+	g.rejects("bad_value", "value", set("value", "1,5,5"))
+	g.rejects("bad_weight", "weight", set("weight", "1.5,5 lb"))
+	g.rejects("bad_number", "quantity", set("quantity", "1,2,3"))
+	g.edit(`{"op":"profile","fields":{"height":"5'10,5\""}}`)
+	g.c.Equal(`5'10.5"`, g.sheet.Profile.Height)
+	g.rejects("bad_length", "height", `{"op":"profile","fields":{"height":"1,8,5 m"}}`)
+}
+
+func TestTechLevelCanBeRemoved(t *testing.T) {
+	g := newGame(t)
+	g.edit(`{"op":"edit","list":"skills","id":"$Sword","fields":{"techLevel":"3"}}`)
+	g.c.Equal("Sword/TL3", g.sheet.Skills[0].Name)
+	g.edit(`{"op":"edit","list":"skills","id":"$Sword","fields":{"techLevel":""}}`)
+	g.c.Equal("Sword", g.sheet.Skills[0].Name)
+}
+
+func TestModifierChoices(t *testing.T) {
+	c := check.New(t)
+	e := gurps.NewEntity()
+	trait := gurps.NewTrait(e, nil, false)
+	trait.Name = "Trait"
+	trait.BasePoints = fxp.Ten
+	pick := gurps.NewTraitModifierChoice(e, nil)
+	ids := map[string]string{"Trait": string(trait.TID)}
+	for i, name := range []string{"A", "B"} {
+		one := gurps.NewTraitModifier(e, pick, false)
+		one.Name = name
+		one.CostAdj = fmt.Sprintf("+%d0%%", i+1)
+		one.Disabled = i > 0
+		pick.Children = append(pick.Children, one)
+		ids[name] = string(one.TID)
+	}
+	trait.Modifiers = []*gurps.TraitModifier{pick}
+	e.Traits = []*gurps.Trait{trait}
+	path := filepath.Join(t.TempDir(), "x.gcs")
+	c.NoError(e.Save(path))
+	data, err := os.ReadFile(path)
+	c.NoError(err)
+	g := &game{c: c, t: t, engine: newEngine(t, time.Minute, 0), data: data, ids: ids}
+	g.edit(`{"op":"edit","list":"traits","id":"$Trait","fields":{"modifiers":{"$B":true}}}`)
+	g.c.Equal("12", g.sheet.Traits[0].Points)
+	g.edit(`{"op":"edit","list":"traits","id":"$Trait","fields":{"modifiers":{"$A":true,"$B":false}}}`)
+	g.c.Equal("11", g.sheet.Traits[0].Points)
+	g.edit(`{"op":"edit","list":"traits","id":"$Trait","fields":{"name":"X","modifiers":{"$A":false}}}`)
+	g.c.Equal("11", g.sheet.Traits[0].Points)
+}
+
+// TestItemsWithoutIDs edits a file of a version whose items had other IDs, which loading replaces.
+func TestItemsWithoutIDs(t *testing.T) {
+	g := newGame(t)
+	for name, id := range g.ids {
+		if name != "Bag" && name != "Group" { // The IDs also tell which items are containers
+			g.data = bytes.ReplaceAll(g.data, []byte(id), []byte("00000000-0000-0000-0000-0000000"+name))
+		}
+	}
+	var err error
+	g.sheet, err = g.engine.Load(t.Context(), g.data)
+	g.c.NoError(err)
+	g.ids = map[string]string{"Sword": string(g.sheet.Skills[0].ID), "Arrows": string(g.sheet.Carried[1].ID)}
+	g.c.NotEqual(g.ids["Sword"], string(g.sheet.Skills[1].ID))
+	g.edit(`{"op":"adjust","list":"skills","id":"$Sword","field":"points","delta":1}`)
+	g.edit(`{"op":"adjust","list":"carried","id":"$Arrows","field":"uses","delta":-1}`)
+	g.c.Equal(4, g.sheet.Carried[1].Uses)
 }
 
 func TestEditStructure(t *testing.T) {

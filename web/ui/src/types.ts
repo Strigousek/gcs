@@ -140,6 +140,8 @@ export interface Option {
   depth: number
   container: boolean
   enabled: boolean
+  /** Set for a container only one of whose options can be enabled. A mandatory one always keeps one, once picked. */
+  choice: '' | 'mandatory' | 'optional'
 }
 
 export type FieldValue = string | number | boolean | Option[]

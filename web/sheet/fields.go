@@ -10,6 +10,7 @@
 package sheet
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -39,10 +40,16 @@ type field struct {
 type Option struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
+	Choice    string `json:"choice"` // For a container only one of whose options can be enabled, whether it has to be
 	Depth     int    `json:"depth"`
 	Container bool   `json:"container"`
 	Enabled   bool   `json:"enabled"`
 }
+
+const (
+	choiceMandatory = "mandatory"
+	choiceOptional  = "optional"
+)
 
 func fieldValues(fields []field) map[string]any {
 	values := make(map[string]any, len(fields))
@@ -95,7 +102,7 @@ func text(name string, p *string) field {
 	})
 }
 
-// optionalText is a text that may not apply, which the client sees as empty.
+// optionalText is a text that is only present if it applies, which it does not when empty.
 func optionalText(name string, p **string) field {
 	return newField(name, func() string {
 		if *p == nil {
@@ -103,17 +110,21 @@ func optionalText(name string, p **string) field {
 		}
 		return **p
 	}, func(value string) string {
-		if *p != nil || value != "" {
-			*p = &value
+		if *p = &value; value == "" {
+			*p = nil
 		}
 		return ""
 	})
 }
 
-// amountText is a text that starts with a number, unless it is a script.
-func amountText(name string, p *string) field {
+// amountText is an amount or a script. The code is for an amount that is not a number.
+func amountText(name string, p *string, code string) field {
 	return newField(name, func() string { return *p }, func(value string) string {
-		*p = normalizeNumber(value)
+		normalized, ok := normalizeNumbers(value)
+		if !ok {
+			return code
+		}
+		*p = normalized
 		return ""
 	})
 }
@@ -192,7 +203,7 @@ func difficultyFields(e *gurps.Entity, p *gurps.AttributeDifficulty) []field {
 }
 
 // options is the tree of modifiers. The client gets all of them and sends whether to enable those it changes, by ID.
-func options[T gurps.Node[T]](list []T, setEnabled func(one T, enabled bool)) field {
+func options[T gurps.Node[T]](list []T) field {
 	return field{
 		name: "modifiers",
 		get: func() any {
@@ -203,9 +214,17 @@ func options[T gurps.Node[T]](list []T, setEnabled func(one T, enabled bool)) fi
 				for parent := one.Parent(); parent != none; parent = parent.Parent() {
 					depth++
 				}
+				pick := ""
+				switch {
+				case gurps.IsMandatoryModifierChoice(one):
+					pick = choiceMandatory
+				case gurps.IsModifierChoice(one):
+					pick = choiceOptional
+				}
 				result = append(result, &Option{
 					ID:        string(one.ID()),
 					Name:      one.String(),
+					Choice:    pick,
 					Depth:     depth,
 					Container: one.Container(),
 					Enabled:   one.Enabled(),
@@ -219,15 +238,21 @@ func options[T gurps.Node[T]](list []T, setEnabled func(one T, enabled bool)) fi
 			if json.Unmarshal(raw, &changes) != nil {
 				return &EditError{Code: CodeBadEdit, Field: "modifiers"}
 			}
+			var changed []T
 			gurps.Traverse(func(one T) bool {
-				if enabled, ok := changes[string(one.ID())]; ok && !one.Container() {
-					setEnabled(one, enabled)
-					delete(changes, string(one.ID()))
+				if _, ok := changes[string(one.ID())]; ok && !one.Container() {
+					changed = append(changed, one)
 				}
 				return false
 			}, false, false, list...)
-			if len(changes) != 0 {
+			if len(changed) != len(changes) {
 				return &EditError{Code: CodeGone}
+			}
+			targets, enabled := gurps.ModifierEnabledChanges(changed, func(one T) bool {
+				return changes[string(one.ID())]
+			})
+			for _, one := range targets {
+				gurps.SetModifierEnabled(one, enabled[one])
 			}
 			return nil
 		},
@@ -258,7 +283,7 @@ func traitFields(t *gurps.Trait, d *gurps.TraitEditData) []field {
 			return ""
 		}),
 		choice("frequency", &d.Frequency, frequency.Rolls),
-		options(d.Modifiers, func(one *gurps.TraitModifier, enabled bool) { one.Disabled = !enabled }))
+		options(d.Modifiers))
 	if t.Container() {
 		return fields
 	}
@@ -275,14 +300,14 @@ func skillFields(s *gurps.Skill, d *gurps.SkillEditData) []field {
 	if s.Container() {
 		return fields
 	}
-	fields = append(fields,
-		text("specialization", &d.Specialization),
-		text("optionalSpecialization", &d.OptionalSpecialization),
-		optionalText("techLevel", &d.TechLevel),
-		number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints))
+	fields = append(fields, number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints))
 	if s.IsTechnique() {
 		return append(fields, difficultyLevel(&d.Difficulty.Difficulty, difficulty.TechniqueLevels))
 	}
+	fields = append(fields,
+		text("specialization", &d.Specialization),
+		text("optionalSpecialization", &d.OptionalSpecialization),
+		optionalText("techLevel", &d.TechLevel))
 	return append(fields, difficultyFields(gurps.EntityFromNode(s), &d.Difficulty)...)
 }
 
@@ -324,15 +349,15 @@ func equipmentFields(e *gurps.Equipment, d *gurps.EquipmentEditData, carried boo
 	}
 	return append(fields,
 		number("quantity", &d.Quantity, 0, fxp.Max-1),
-		amountText("value", &d.BaseValue),
-		amountText("weight", &d.BaseWeight),
+		amountText("value", &d.BaseValue, CodeBadValue),
+		amountText("weight", &d.BaseWeight, CodeBadWeight),
 		text("techLevel", &d.TechLevel),
 		text("legalityClass", &d.LegalityClass),
 		integer("maxUses", &d.MaxUses, 0, gurps.MaxEquipmentMaxUses),
 		integer("uses", &d.Uses, 0, gurps.MaxEquipmentMaxUses),
 		number("level", &d.Level, 0, fxp.Max),
 		number("ratedST", &d.RatedST, 0, fxp.Max),
-		options(d.Modifiers, func(one *gurps.EquipmentModifier, enabled bool) { one.Disabled = !enabled }))
+		options(d.Modifiers))
 }
 
 func noteFields(d *gurps.NoteEditData) []field {
@@ -357,16 +382,18 @@ func profileFields(e *gurps.Entity) []field {
 		text("handedness", &p.Handedness),
 		text("gender", &p.Gender),
 		newField("height", func() string { return s.FormatHeight(p.Height) }, func(value string) string {
-			height, err := fxp.LengthFromString(orZero(value), s.DefaultLengthUnits)
-			if err != nil || height < 0 {
+			amount, ok := amount(value)
+			height, err := fxp.LengthFromString(amount, s.DefaultLengthUnits)
+			if !ok || err != nil || height < 0 {
 				return CodeBadLength
 			}
 			p.Height = height
 			return ""
 		}),
 		newField("weight", func() string { return s.FormatBodyWeight(p.Weight) }, func(value string) string {
-			weight, err := fxp.WeightFromString(orZero(value), s.DefaultWeightUnits)
-			if err != nil || weight < 0 {
+			amount, ok := amount(value)
+			weight, err := fxp.WeightFromString(amount, s.DefaultWeightUnits)
+			if !ok || err != nil || weight < 0 {
 				return CodeBadWeight
 			}
 			p.Weight = weight
@@ -386,34 +413,60 @@ func profileFields(e *gurps.Entity) []field {
 	}
 }
 
-func orZero(value string) string {
-	if value = normalizeNumber(value); value == "" {
-		return "0"
-	}
-	return value
-}
-
 func parseNumber(value string, minimum, maximum fxp.Int) (result fxp.Int, code string) {
-	result, err := fxp.FromString(orZero(value))
-	if err != nil || result < minimum || result > maximum {
+	value, ok := amount(value)
+	result, err := fxp.FromString(value)
+	if !ok || err != nil || result < minimum || result > maximum {
 		return 0, CodeBadNumber
 	}
 	return result, ""
 }
 
-var leadingNumber = regexp.MustCompile(`^([-+]?)(\d+),(\d+)(\D.*)?$`)
+// amount returns the text of an amount, which is zero if left empty, the way GCS reads it.
+func amount(value string) (normalized string, ok bool) {
+	value = replaceMinus(value)
+	if value == "" {
+		return "0", true
+	}
+	return normalizeCommas(value)
+}
 
-// normalizeNumber replaces the decimal comma of a leading number, which GCS would ignore. A comma ahead of exactly
-// three digits separates thousands instead, as in the numbers the sheet shows.
-func normalizeNumber(value string) string {
-	value = strings.TrimSpace(strings.ReplaceAll(value, "\u2212", "-"))
-	parts := leadingNumber.FindStringSubmatch(value)
-	if len(parts) == 0 {
-		return value
+var (
+	// arithmeticPattern matches what can't hold a comma that is not part of a number: a number with an optional unit,
+	// or a calculation without any functions.
+	arithmeticPattern = regexp.MustCompile(`^(?:[-+]?[\d.,]+\s*[\p{L}#$€'"]*\.?|[\d.,\s+*/()-]+)$`)
+	numberPattern     = regexp.MustCompile(`[\d.,]*,[\d.,]*`)
+	thousandsPattern  = regexp.MustCompile(`^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$`)
+	decimalPattern    = regexp.MustCompile(`^\d*,\d+$`)
+)
+
+// normalizeNumbers is normalizeCommas for a text that can also be a script, whose commas it leaves alone.
+func normalizeNumbers(value string) (normalized string, ok bool) {
+	if value = replaceMinus(value); !arithmeticPattern.MatchString(value) {
+		return value, true
 	}
-	thousands := len(parts[3]) == 3 && len(parts[2]) <= 3 && parts[2][0] != '0'
-	if thousands || strings.HasPrefix(parts[4], ",") || strings.HasPrefix(parts[4], ".") {
-		return value
-	}
-	return parts[1] + parts[2] + "." + parts[3] + parts[4]
+	return normalizeCommas(value)
+}
+
+// normalizeCommas replaces decimal commas, which GCS would ignore. A comma ahead of exactly three digits separates
+// thousands instead, as in the numbers the sheet shows. It returns false if a comma can be neither.
+func normalizeCommas(value string) (normalized string, ok bool) {
+	ok = true
+	normalized = numberPattern.ReplaceAllStringFunc(value, func(number string) string {
+		switch {
+		case thousandsPattern.MatchString(number):
+			return number
+		case decimalPattern.MatchString(number):
+			before, after, _ := strings.Cut(number, ",")
+			return cmp.Or(before, "0") + "." + after
+		default:
+			ok = false
+			return number
+		}
+	})
+	return normalized, ok
+}
+
+func replaceMinus(value string) string {
+	return strings.TrimSpace(strings.ReplaceAll(value, "\u2212", "-"))
 }

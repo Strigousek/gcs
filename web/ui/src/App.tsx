@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, setUnauthorizedHandler } from './api'
+import { forgetEditors, subscribeUnsaved, unsavedEditors } from './editor'
 import { Account } from './pages/Account'
 import { Characters } from './pages/Characters'
 import { Login, Setup } from './pages/Login'
@@ -15,14 +16,29 @@ export function App() {
   // Undefined until this page logs in or out, which then overrides what the session was when it opened.
   const [changed, setChanged] = useState<User | null>()
   const loggedOut = useCallback(() => setChanged(null), [])
+  const unsaved = useSyncExternalStore(subscribeUnsaved, unsavedEditors)
+  const lastUser = useRef<number>(undefined)
   useEffect(() => {
     setUnauthorizedHandler(loggedOut)
     return () => setUnauthorizedHandler(() => {})
   }, [loggedOut])
+  useEffect(() => {
+    if (!unsaved.length) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+  const userID = (changed === undefined ? data?.user : changed)?.id
+  useEffect(() => {
+    if (userID === undefined) return
+    if (lastUser.current !== undefined && lastUser.current !== userID) forgetEditors()
+    lastUser.current = userID
+  }, [userID])
   if (!data) return <main className="narrow"><LoadState error={error} reload={reload} /></main>
   const user = changed === undefined ? data.user : changed
   if (!user) {
-    return data.needsSetup && changed === undefined ? <Setup onLogin={setChanged} /> : <Login onLogin={setChanged} />
+    if (data.needsSetup && changed === undefined) return <Setup onLogin={setChanged} />
+    return <Login onLogin={setChanged} notice={unsaved.length ? t.loginToSave : ''} />
   }
   return (
     <>
@@ -34,8 +50,32 @@ export function App() {
           <Link href="/account">{user.name}</Link>
         </nav>
       </header>
-      <Page key={user.id} user={user} onLogout={loggedOut} />
+      <UnsavedNotice />
+      <Page
+        key={user.id}
+        user={user}
+        onLogout={() => {
+          forgetEditors()
+          loggedOut()
+        }}
+      />
     </>
+  )
+}
+
+/** Points to the sheets with changes that could not be saved, other than the open one, which shows them itself. */
+function UnsavedNotice() {
+  const path = usePath()
+  const unsaved = useSyncExternalStore(subscribeUnsaved, unsavedEditors)
+  const elsewhere = unsaved.map(({ id, state }) => ({
+    href: `/characters/${id}`,
+    name: state.opened?.character.name || t.unnamed,
+  })).filter(({ href }) => href !== path)
+  if (!elsewhere.length) return null
+  return (
+    <p className="unsaved" role="status">
+      {t.unsavedElsewhere} {elsewhere.map(({ href, name }) => <Link key={href} href={href}>{name}</Link>)}
+    </p>
   )
 }
 

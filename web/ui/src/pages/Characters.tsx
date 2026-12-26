@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { api, errorCode } from '../api'
+import { api, errorCode, newKey } from '../api'
 import { Dialog } from '../ItemForm'
 import { Link, navigate } from '../router'
 import { errorText, t } from '../strings'
@@ -94,10 +94,11 @@ export function Characters({ user }: { user: User }) {
 function NewCharacter({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [points, setPoints] = useState('150')
+  const [key] = useState(newKey)
   return (
     <Dialog title={t.newCharacter} onClose={onClose}>
       <Form
-        submit={async () => navigate(`/characters/${(await api.newCharacter(name, points)).id}`)}
+        submit={async () => navigate(`/characters/${(await api.newCharacter(key, name, points)).id}`)}
         label={t.create}
         onCancel={onClose}
       >

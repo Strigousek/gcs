@@ -36,7 +36,7 @@ func newHistory(t *testing.T) *history {
 	h := &history{c: check.New(t), ctx: t.Context(), s: open(t, filepath.Join(t.TempDir(), "db"))}
 	user, err := h.s.CreateFirstUser(h.ctx, "GM", "hash")
 	h.c.NoError(err)
-	h.id, err = h.s.AddCharacter(h.ctx, user.ID, "0", "0", []byte("0"))
+	h.id, err = h.s.AddCharacter(h.ctx, user.ID, "", "0", "0", []byte("0"))
 	h.c.NoError(err)
 	return h
 }
@@ -115,7 +115,7 @@ func TestHistoryIsLimited(t *testing.T) {
 	_, err := rand.Read(large)
 	h.c.NoError(err)
 	for i := range 4 {
-		h.c.NoError(h.s.SaveEdit(h.ctx, h.id, h.version(), "", fmt.Sprint(i), "", large))
+		h.c.NoError(h.s.SaveEdit(h.ctx, h.id, h.version(), fmt.Sprint(i), fmt.Sprint(i), "", large))
 	}
 	h.c.NoError(h.s.Undo(h.ctx, h.id, h.version()))
 	h.c.NoError(h.s.Undo(h.ctx, h.id, h.version()))
@@ -148,6 +148,41 @@ func TestOneOfConcurrentEditsWins(t *testing.T) {
 	}
 	wg.Wait()
 	h.c.Equal(int32(1), saved.Load())
+}
+
+func TestEditsAreRemembered(t *testing.T) {
+	h := newHistory(t)
+	has := func(key string) bool {
+		found, err := h.s.HasEdit(h.ctx, h.id, key)
+		h.c.NoError(err)
+		return found
+	}
+	h.edit("a")
+	h.edit("b")
+	h.c.NoError(h.s.Undo(h.ctx, h.id, h.version()))
+	h.c.True(has("key a"))
+	h.c.True(has("key b"))
+	h.c.False(has("key c"))
+	_, err := h.s.db.ExecContext(h.ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO edits (character_id, key) SELECT ?, i FROM n`, maxEdits-2, h.id)
+	h.c.NoError(err)
+	h.edit("c")
+	h.c.False(has("key a"))
+	h.c.True(has("key b"))
+}
+
+func TestCreationIsNotRepeated(t *testing.T) {
+	h := newHistory(t)
+	owner := int64(1)
+	add := func(key string) int64 {
+		id, err := h.s.AddCharacter(h.ctx, owner, key, "x", "", []byte("x"))
+		h.c.NoError(err)
+		return id
+	}
+	first := add("a")
+	h.c.Equal(first, add("a"))
+	h.c.NotEqual(first, add("b"))
+	h.c.NotEqual(add(""), add(""))
 }
 
 // TestUpgrade opens a database of the first release.

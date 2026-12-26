@@ -65,13 +65,16 @@ func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	if err != nil {
 		return sheetError(r, err)
 	}
-	return s.storeCharacter(w, r, user, loaded, data)
+	return s.storeCharacter(w, r, user, "", loaded, data)
 }
 
 func (s *Server) newCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
-	var body struct{ Name, Points, Reason string }
+	var body struct{ Key, Name, Points, Reason string }
 	if err := readJSON(w, r, maxJSONSize, &body); err != nil {
 		return err
+	}
+	if !validKey(body.Key) {
+		return fail(http.StatusBadRequest, codeInvalid)
 	}
 	name := strings.TrimSpace(body.Name)
 	if !validName(name) {
@@ -81,11 +84,18 @@ func (s *Server) newCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	if err != nil {
 		return sheetError(r, err)
 	}
-	return s.storeCharacter(w, r, user, created, data)
+	return s.storeCharacter(w, r, user, body.Key, created, data)
 }
 
-func (s *Server) storeCharacter(w http.ResponseWriter, r *http.Request, user *store.User, sh *sheet.Sheet, data []byte) error {
-	id, err := s.store.AddCharacter(r.Context(), user.ID, sh.Profile.Name, sh.Points.Total, data)
+// validKey returns whether the key can identify a request, so that the client can repeat it if it gets no response.
+func validKey(key string) bool {
+	return key != "" && len(key) <= maxKeyLength
+}
+
+func (s *Server) storeCharacter(w http.ResponseWriter, r *http.Request, user *store.User, key string, sh *sheet.Sheet,
+	data []byte,
+) error {
+	id, err := s.store.AddCharacter(r.Context(), user.ID, key, sh.Profile.Name, sh.Points.Total, data)
 	if err != nil {
 		return err
 	}
@@ -159,7 +169,7 @@ func (s *Server) editCharacter(w http.ResponseWriter, r *http.Request, user *sto
 	if err = readJSON(w, r, maxEditSize, &body); err != nil {
 		return err
 	}
-	if body.Key == "" || len(body.Key) > maxEditKeyLength {
+	if !validKey(body.Key) {
 		return fail(http.StatusBadRequest, codeInvalid)
 	}
 	for range maxEditAttempts {
@@ -167,8 +177,13 @@ func (s *Server) editCharacter(w http.ResponseWriter, r *http.Request, user *sto
 		if file, err = s.store.CharacterFile(r.Context(), c.ID); err != nil {
 			return err
 		}
-		if file.LastEdit == body.Key {
-			break // The client did not get the response to its first try
+		// Only looked up now, as an edit saved since the file was read makes SaveEdit fail.
+		var saved bool
+		if saved, err = s.store.HasEdit(r.Context(), c.ID, body.Key); err != nil {
+			return err
+		}
+		if saved {
+			break
 		}
 		edited, data, editErr := s.engine.Edit(r.Context(), file.Data, body.Edit)
 		if editErr != nil {

@@ -22,13 +22,14 @@ import (
 const (
 	maxRevisions    = 200
 	maxRevisionSize = 50 << 20
+	maxEdits        = 1000 // How many edits are recognized when they are repeated
 )
 
 // The revisions table holds every state of a character other than the current one, which is at the character's position:
 // those at lower positions can be undone to, those at higher ones redone to.
 
 // SaveEdit stores the character's file after an edit of the given version, and keeps the file it replaces for Undo. It
-// returns ErrConflict if there is a later version. The key identifies the edit.
+// returns ErrConflict if there is a later version. The key identifies the edit to HasEdit.
 func (s *Store) SaveEdit(ctx context.Context, id, version int64, key, name, points string, data []byte) error {
 	return s.update(ctx, func(tx *sql.Tx) error {
 		position, err := s.archive(ctx, tx, id, version)
@@ -39,9 +40,17 @@ func (s *Store) SaveEdit(ctx context.Context, id, version int64, key, name, poin
 			position); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?, last_edit = ?,
-			version = version + 1, position = position + 1 WHERE id = ?`, name, points, data, s.now().UnixMilli(), key,
+		if _, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?,
+			version = version + 1, position = position + 1 WHERE id = ?`, name, points, data, s.now().UnixMilli(),
 			id); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO edits (character_id, key) VALUES (?, ?)", id, key); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM edits WHERE character_id = ?1 AND id <= (
+			SELECT id FROM edits WHERE character_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, id,
+			maxEdits); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM revisions WHERE character_id = ?1 AND position <= (
@@ -51,6 +60,14 @@ func (s *Store) SaveEdit(ctx context.Context, id, version int64, key, name, poin
 			) WHERE count > ?2 OR size > ?3)`, id, maxRevisions, maxRevisionSize)
 		return err
 	})
+}
+
+// HasEdit returns whether the edit with the key was saved, even if it has been undone since.
+func (s *Store) HasEdit(ctx context.Context, id int64, key string) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM edits WHERE character_id = ? AND key = ?)", id, key).
+		Scan(&has)
+	return has, err
 }
 
 // Undo brings back the character as it was before its last edit. It returns ErrConflict unless the character is at the
@@ -80,7 +97,7 @@ func (s *Store) travel(ctx context.Context, id, version, step int64) error {
 		if data, err = decompress(data); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?, last_edit = '',
+		_, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?,
 			version = version + 1, position = ? WHERE id = ?`, name, points, data, s.now().UnixMilli(), position, id)
 		return err
 	})

@@ -38,7 +38,7 @@ const (
 	maxJSONSize      = 64 << 10
 	maxEditSize      = 1 << 20
 	maxCharacterSize = 20 << 20
-	maxEditKeyLength = 64
+	maxKeyLength     = 64
 	maxEditAttempts  = 10
 )
 

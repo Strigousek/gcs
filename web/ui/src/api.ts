@@ -54,8 +54,8 @@ export const api = {
   character: (id: number) => request<Opened>('GET', `/characters/${id}`),
   /** Returns nothing if the character is still at the known version. */
   refresh: (id: number, known: number) => request<Opened | undefined>('GET', `/characters/${id}?known=${known}`),
-  newCharacter: (name: string, points: string) =>
-    post<Character>('/characters/new', { name, points, reason: t.initialPoints }),
+  newCharacter: (key: string, name: string, points: string) =>
+    post<Character>('/characters/new', { key, name, points, reason: t.initialPoints }),
   /** The key identifies the edit, so that sending it again after a lost response does not repeat it. */
   edit: (id: number, key: string, edit: Edit) => post<Opened>(`/characters/${id}/edits`, { key, edit }),
   undo: (id: number, version: number) => post<Opened>(`/characters/${id}/undo`, { version }),
@@ -63,6 +63,16 @@ export const api = {
   upload: (file: File) => request<Character>('POST', '/characters', file),
   remove: (id: number) => request<void>('DELETE', `/characters/${id}`),
   fileURL: (id: number) => `/api/characters/${id}/file`,
+}
+
+/** Returns a key for a request, which lets the server recognize it when it is repeated after a lost response. */
+export function newKey(): string {
+  // Not crypto.randomUUID, which browsers only offer over HTTPS and on localhost.
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('')
+}
+
+export function toApiError(error: unknown): ApiError {
+  return error instanceof ApiError ? error : new ApiError('internal')
 }
 
 export function errorCode(error: unknown): string {

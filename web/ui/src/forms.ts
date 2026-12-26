@@ -86,6 +86,25 @@ export function changedFields(before: Record<string, FieldValue>, after: Record<
   return changes
 }
 
+/** Enables or disables an option, following the rules of the choice it belongs to. */
+export function toggleOption(options: Option[], id: string, enabled: boolean): Option[] {
+  const choiceOf = (index: number): Option | undefined => {
+    let { depth } = options[index]
+    for (let i = index - 1; i >= 0 && depth > 0; i--) {
+      if (options[i].depth >= depth) continue
+      depth = options[i].depth
+      if (options[i].choice) return options[i]
+    }
+    return undefined
+  }
+  const choice = choiceOf(options.findIndex((one) => one.id === id))
+  if (!enabled && choice?.choice === 'mandatory') return options
+  return options.map((one, index) => {
+    if (one.id === id) return { ...one, enabled }
+    return enabled && choice && !one.container && choiceOf(index) === choice ? { ...one, enabled: false } : one
+  })
+}
+
 export interface Place {
   list: ListName
   /** The container's ID, or empty for none. */

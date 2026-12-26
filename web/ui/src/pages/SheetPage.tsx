@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api } from '../api'
 import { EditingContext } from '../controls'
-import { Editor } from '../editor'
+import { editorFor } from '../editor'
 import { EditDialog, type FormTarget } from '../ItemForm'
 import { SheetView } from '../SheetView'
 import { errorText, t } from '../strings'
@@ -10,11 +10,10 @@ import { LoadState } from '../ui'
 const refreshInterval = 10_000
 
 export function SheetPage({ id }: { id: number }) {
-  const [editor] = useState(() => new Editor(id))
+  const [editor] = useState(() => editorFor(id))
   const { opened, loadError, failures, saving } = useSyncExternalStore(editor.subscribe, editor.getState)
   const [full, setFull] = useState(false)
   const [form, setForm] = useState<FormTarget>()
-  const unsaved = saving || failures.length > 0
 
   useEffect(() => {
     void editor.load()
@@ -28,13 +27,6 @@ export function SheetPage({ id }: { id: number }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [editor])
-
-  useEffect(() => {
-    if (!unsaved) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unsaved])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -99,5 +91,5 @@ export function SheetPage({ id }: { id: number }) {
 }
 
 function canSucceedLater(code: string): boolean {
-  return code === 'network' || code === 'internal'
+  return ['network', 'internal', 'unauthorized'].includes(code)
 }
