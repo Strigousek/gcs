@@ -16,3 +16,9 @@
 /HANDOFF.md
 /RELEASE_NOTES*.md
 /redundant-tests.md
+/gcsweb
+/gcsweb.exe
+/gcsweb-data/
+/web/ui/node_modules/
+/web/ui/dist/*
+!/web/ui/dist/.gitkeep
