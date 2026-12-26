@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { newKey, toApiError } from './api'
+import { useEditing } from './controls'
 import type { Editor } from './editor'
 import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs, toggleOption } from './forms'
 import { LibraryDialog } from './LibraryDialog'
 import { t } from './strings'
+import { TransferDialog } from './TransferDialog'
 import { Calculators } from './Calculators'
 import { ExportDialog } from './ExportDialog'
 import { TemplateDialog } from './TemplateDialog'
@@ -19,6 +21,8 @@ export type FormTarget =
   | { type: 'calculators' }
   | { type: 'export' }
   | { type: 'profile' }
+  | { type: 'loot' }
+  | { type: 'transfer'; list: 'carried' | 'other'; id: string }
   | { type: 'points' }
 
 export function EditDialog(props: { target: FormTarget; sheet: Sheet; editor: Editor; onClose: () => void }) {
@@ -31,6 +35,8 @@ export function EditDialog(props: { target: FormTarget; sheet: Sheet; editor: Ed
     case 'template': return <TemplateDialog sheet={sheet} editor={editor} onClose={onClose} />
     case 'calculators': return <Calculators id={editor.id} onClose={onClose} />
     case 'export': return <ExportDialog id={editor.id} onClose={onClose} />
+    case 'loot': return <ProfileForm sheet={initial} editor={editor} loot onClose={onClose} />
+    case 'transfer': return <TransferDialog target={target} sheet={initial} editor={editor} onClose={onClose} />
     case 'points': return <PointsForm editor={editor} onClose={onClose} />
     default: return <ItemForm target={target} sheet={initial} editor={editor} onClose={onClose} />
   }
@@ -98,13 +104,15 @@ function ItemForm(props: {
   const container = item ? item.container : target.type === 'new' && target.container
   const [before] = useState(() => item?.fields ?? newItemFields(list, container, sheet))
   const [values, setValues] = useState(before)
-  const [options] = useState(() => places(sheet, list, item?.id))
+  // Loot has just one list of equipment.
+  const [options] = useState(() => places(sheet, list, item?.id).filter((one) => !editor.isLoot || one.list === list))
   const [initialPlace] = useState(() => {
     const parent = item ? parentOf(rows, item.id) : ''
     return Math.max(0, options.findIndex((one) => one.list === list && one.parent === parent))
   })
   const [place, setPlace] = useState(initialPlace)
   const apply = useApply(editor)
+  const { open } = useEditing()
 
   async function submit() {
     const { list: to, parent } = options[place]
@@ -135,6 +143,9 @@ function ItemForm(props: {
             </select>
           </label>
         )}
+        {item && (list === 'carried' || list === 'other') && (
+          <p><button type="button" onClick={() => open({ type: 'transfer', list, id: item.id })}>{t.loot.transfer}</button></p>
+        )}
         {item && (
           <button
             type="button"
@@ -156,7 +167,11 @@ export function groupLabel(list: ListName): string {
   return list === 'carried' || list === 'other' ? t.addContainer : t.addGroup
 }
 
-function ProfileForm({ sheet, editor, onClose }: { sheet: Sheet; editor: Editor; onClose: () => void }) {
+/** Loot is kept as a character, and has its location and session where a character has a title and an organization. */
+const lootLabels: Record<string, string> = { name: t.name, title: t.loot.location, organization: t.loot.session }
+const lootSpecs = profileSpecs.filter(({ name }) => name in lootLabels)
+
+function ProfileForm({ sheet, editor, loot, onClose }: { sheet: Sheet; editor: Editor; loot?: boolean; onClose: () => void }) {
   const [before] = useState(() => Object.fromEntries(
     profileSpecs.map(({ name }) => [name, String(sheet.profile[name as keyof Sheet['profile']] ?? '')]),
   ) as Record<string, FieldValue>)
@@ -168,9 +183,15 @@ function ProfileForm({ sheet, editor, onClose }: { sheet: Sheet; editor: Editor;
     onClose()
   }
   return (
-    <Dialog title={t.editProfile} onClose={onClose}>
+    <Dialog title={loot ? t.loot.details : t.editProfile} onClose={onClose}>
       <Form submit={submit} label={t.save} onCancel={onClose}>
-        <Fields specs={profileSpecs} values={values} onChange={setValues} sheet={sheet} labels={{ name: t.name }} />
+        <Fields
+          specs={loot ? lootSpecs : profileSpecs}
+          values={values}
+          onChange={setValues}
+          sheet={sheet}
+          labels={loot ? lootLabels : { name: t.name }}
+        />
       </Form>
     </Dialog>
   )

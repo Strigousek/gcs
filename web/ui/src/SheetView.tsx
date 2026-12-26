@@ -339,7 +339,46 @@ function Weapons({ sheet }: { sheet: Sheet }) {
   )
 }
 
-function EquipmentTable({ list, rows, caption }: { list: 'carried' | 'other'; rows: Equipment[]; caption: string }) {
+/** Loot, which is kept as a character that only has equipment and notes. */
+export function LootView({ sheet, tools }: { sheet: Sheet; tools: ReactNode }) {
+  const { full, readOnly, open } = useEditing()
+  const { name, title, organization } = sheet.profile
+  return (
+    <main className="sheet">
+      <div className="heading">
+        <div className="grow">
+          <h1>{name || t.unnamed}</h1>
+          <p className="muted">{[title, organization].filter(Boolean).join(' · ')}</p>
+        </div>
+        {full && <button type="button" onClick={() => open({ type: 'loot' })}>{t.loot.details}</button>}
+      </div>
+      {!readOnly && <div className="toolbar"><div className="sections" />{tools}</div>}
+      <section id="equipment" aria-label={t.equipment}>
+        {sheet.other.length > 0 && readOnly && <p className="muted">{t.loot.takeHint}</p>}
+        <EquipmentTable
+          list="other"
+          rows={sheet.other}
+          caption={`${t.equipment} ($${sheet.otherValue})`}
+          extra={(row) => (
+            <button type="button" className="give" onClick={() => open({ type: 'transfer', list: 'other', id: row.id })}>
+              {readOnly ? t.loot.take : t.loot.transfer}
+            </button>
+          )}
+        />
+        {!sheet.other.length && !full && <p>{t.loot.empty}</p>}
+      </section>
+      {(full || sheet.notes.length > 0) && <section id="notes" aria-label={t.notes}><Notes sheet={sheet} /></section>}
+    </main>
+  )
+}
+
+function EquipmentTable(props: {
+  list: 'carried' | 'other'
+  rows: Equipment[]
+  caption: string
+  extra?: (row: Equipment) => ReactNode
+}) {
+  const { list, rows, caption } = props
   const { editor, full } = useEditing()
   const c = t.cols
   return (
@@ -347,7 +386,7 @@ function EquipmentTable({ list, rows, caption }: { list: 'carried' | 'other'; ro
       list={list}
       caption={caption}
       rows={rows}
-      extra={(row) => list === 'carried' && (
+      extra={props.extra ?? ((row) => list === 'carried' && (
         <label className="equip">
           <input
             type="checkbox"
@@ -358,7 +397,7 @@ function EquipmentTable({ list, rows, caption }: { list: 'carried' | 'other'; ro
           />
           {t.equipped}
         </label>
-      )}
+      ))}
       columns={[
         {
           label: c.quantity,
@@ -384,7 +423,8 @@ function EquipmentTable({ list, rows, caption }: { list: 'carried' | 'other'; ro
 }
 
 function Uses({ list, row }: { list: 'carried' | 'other'; row: Equipment }) {
-  const { editor } = useEditing()
+  const { editor, readOnly } = useEditing()
+  if (readOnly) return `${row.uses}/${row.maxUses}`
   const uses = editor.expected({ op: 'adjust', list, id: row.id, field: 'uses', delta: 0 }, row.uses)
   return (
     <Adjuster list={list} row={row} field="uses" value={row.uses} maximum={row.maxUses}>

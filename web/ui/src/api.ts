@@ -72,6 +72,13 @@ export const api = {
     post<Calculation>(`/characters/${id}/calculate`, { calculator, inputs }),
   exportTemplates: () => request<string[]>('GET', '/export-templates'),
   exportURL: (id: number, template: string) => `/api/characters/${id}/export?${new URLSearchParams({ template })}`,
+  loot: () => request<Character[]>('GET', '/loot'),
+  newLoot: (key: string, name: string) => post<Character>('/loot/new', { key, name }),
+  uploadLoot: (file: File) => request<Character>('POST', '/loot', file),
+  shareLoot: (id: number, shared: boolean) => post<void>(`/loot/${id}/shared`, { shared }),
+  /** Moves equipment to another character or loot. All of it if there is no quantity. */
+  transfer: (key: string, from: number, to: number, list: string, id: string, quantity: string) =>
+    post<void>('/transfers', { key, from, to, list, id, quantity }),
   upload: (file: File) => request<Character>('POST', '/characters', file),
   remove: (id: number) => request<void>('DELETE', `/characters/${id}`),
   fileURL: (id: number) => `/api/characters/${id}/file`,

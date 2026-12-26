@@ -5,6 +5,7 @@ import { Account } from './pages/Account'
 import { Characters } from './pages/Characters'
 import { LibraryPage } from './pages/LibraryPage'
 import { Login, Setup } from './pages/Login'
+import { LootPage } from './pages/LootPage'
 import { Players } from './pages/Players'
 import { SheetPage } from './pages/SheetPage'
 import { Link, usePath } from './router'
@@ -48,6 +49,7 @@ export function App() {
         <nav>
           <Link href="/">{t.characters}</Link>
           <Link href="/library">{t.library.title}</Link>
+          <Link href="/loot">{t.loot.title}</Link>
           {user.role === 'gm' && <Link href="/players">{t.players}</Link>}
           <Link href="/account">{user.name}</Link>
         </nav>
@@ -84,8 +86,9 @@ function UnsavedNotice() {
 function Page({ user, onLogout }: { user: User; onLogout: () => void }) {
   const path = usePath()
   const id = /^\/characters\/(\d+)$/.exec(path)?.[1]
-  if (id) return <SheetPage key={id} id={Number(id)} />
+  if (id) return <SheetPage key={id} id={Number(id)} user={user} />
   if (path === '/') return <Characters user={user} />
+  if (path === '/loot') return <LootPage user={user} />
   if (path === '/library') return <LibraryPage user={user} />
   if (path === '/players' && user.role === 'gm') return <Players />
   if (path === '/account') return <Account user={user} onLogout={onLogout} />

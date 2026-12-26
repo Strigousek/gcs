@@ -43,7 +43,7 @@ func TestCharacterSurvivesReopening(t *testing.T) {
 	user, err := s.CreateFirstUser(ctx, "Jana", "h")
 	c.NoError(err)
 	data := []byte("\xef\xbb\xbf{ \"x\" : 1 }\r\n\x00")
-	id, err := s.AddCharacter(ctx, user.ID, "", "Řehoř", "150", data)
+	id, err := s.AddCharacter(ctx, user.ID, KindCharacter, "", "Řehoř", "150", data)
 	c.NoError(err)
 	c.NoError(s.Close())
 	s = open(t, path)
@@ -69,7 +69,7 @@ func TestCharactersByOwner(t *testing.T) {
 	player, err := s.CreateUser(ctx, "Petr", "h", RolePlayer)
 	c.NoError(err)
 	for _, owner := range []int64{gm.ID, player.ID, player.ID} {
-		_, err = s.AddCharacter(ctx, owner, "", "x", "0", []byte("x"))
+		_, err = s.AddCharacter(ctx, owner, KindCharacter, "", "x", "0", []byte("x"))
 		c.NoError(err)
 	}
 	for owner, want := range map[int64]int{0: 3, gm.ID: 1, player.ID: 2, 99: 0} {

@@ -350,7 +350,7 @@ func equipmentFields(e *gurps.Equipment, d *gurps.EquipmentEditData, carried boo
 		return fields
 	}
 	return append(fields,
-		number("quantity", &d.Quantity, 0, fxp.Max-1),
+		number(fieldQuantity, &d.Quantity, 0, fxp.Max-1),
 		amountText("value", &d.BaseValue, CodeBadValue),
 		amountText("weight", &d.BaseWeight, CodeBadWeight),
 		text("techLevel", &d.TechLevel),

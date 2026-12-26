@@ -13,7 +13,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -35,10 +34,15 @@ func (s *Server) character(r *http.Request, user *store.User) (*store.Character,
 	if err != nil {
 		return nil, err
 	}
-	if c.OwnerID != user.ID && user.Role != store.RoleGM {
+	if !owns(user, c) {
 		return nil, store.ErrNotFound
 	}
 	return c, nil
+}
+
+// owns returns whether the user may do anything with the character.
+func owns(user *store.User, c *store.Character) bool {
+	return c.OwnerID == user.ID || user.Role == store.RoleGM
 }
 
 func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request, user *store.User) error {
@@ -54,18 +58,15 @@ func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request, user *st
 }
 
 func (s *Server) addCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCharacterSize))
+	data, err := readFile(w, r)
 	if err != nil {
-		if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok && tooLarge != nil {
-			return fail(http.StatusRequestEntityTooLarge, codeTooLarge)
-		}
-		return fail(http.StatusBadRequest, codeInvalid)
+		return err
 	}
 	loaded, err := s.engine.Load(r.Context(), data)
 	if err != nil {
 		return sheetError(r, err)
 	}
-	return s.storeCharacter(w, r, user, "", loaded, data)
+	return s.storeCharacter(w, r, user, store.KindCharacter, "", loaded, data)
 }
 
 func (s *Server) newCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
@@ -84,7 +85,7 @@ func (s *Server) newCharacter(w http.ResponseWriter, r *http.Request, user *stor
 	if err != nil {
 		return sheetError(r, err)
 	}
-	return s.storeCharacter(w, r, user, body.Key, created, data)
+	return s.storeCharacter(w, r, user, store.KindCharacter, body.Key, created, data)
 }
 
 // validKey returns whether the key can identify a request, so that the client can repeat it if it gets no response.
@@ -92,10 +93,10 @@ func validKey(key string) bool {
 	return key != "" && len(key) <= maxKeyLength
 }
 
-func (s *Server) storeCharacter(w http.ResponseWriter, r *http.Request, user *store.User, key string, sh *sheet.Sheet,
-	data []byte,
+func (s *Server) storeCharacter(w http.ResponseWriter, r *http.Request, user *store.User, kind store.Kind, key string,
+	sh *sheet.Sheet, data []byte,
 ) error {
-	id, err := s.store.AddCharacter(r.Context(), user.ID, key, sh.Profile.Name, sh.Points.Total, data)
+	id, err := s.store.AddCharacter(r.Context(), user.ID, kind, key, sh.Profile.Name, sh.Points.Total, data)
 	if err != nil {
 		return err
 	}
@@ -123,7 +124,7 @@ func sheetError(r *http.Request, err error) error {
 }
 
 func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
-	c, err := s.character(r, user)
+	c, err := s.visible(r, user)
 	if err != nil {
 		return err
 	}
@@ -238,13 +239,21 @@ func (s *Server) travel(w http.ResponseWriter, r *http.Request, user *store.User
 }
 
 func (s *Server) downloadCharacter(w http.ResponseWriter, r *http.Request, user *store.User) error {
-	c, err := s.character(r, user)
+	c, err := s.visible(r, user)
 	if err != nil {
 		return err
 	}
 	file, err := s.store.CharacterFile(r.Context(), c.ID)
 	if err != nil {
 		return err
+	}
+	if c.Kind == store.KindLoot {
+		data, lootErr := s.engine.ExportLoot(r.Context(), file.Data)
+		if lootErr != nil {
+			return sheetError(r, lootErr)
+		}
+		writeFile(w, fileName(c.Name)+".loot", data)
+		return nil
 	}
 	writeFile(w, fileName(c.Name)+".gcs", file.Data)
 	return nil

@@ -29,6 +29,7 @@ export const errors: Record<string, string> = {
   not_in_library: 'Tahle položka v knihovně není. Možná se knihovna mezitím aktualizovala, zkus ji vyhledat znovu.',
   undecided: 'U některé skupiny modifikátorů je potřeba vybrat jednu možnost.',
   unmet: 'Některé volby šablony ještě nejsou vybrané tak, jak mají být.',
+  not_loot: 'Tohle není soubor .loot.',
   bad_dice: 'Tohle nejsou kostky. Napiš třeba 6d, 2d+1 nebo 6dx2.',
   not_gcs: 'Nahrát jde jen soubor postavy s příponou .gcs.',
 }
@@ -182,6 +183,25 @@ export const t = {
       return `Vyber ${({ at_least: 'aspoň ', at_most: 'nejvýš ', is_not: 'cokoli kromě ' } as Record<string, string>)[compare] ?? ''}${what}`
     },
     total: (total: string) => `vybráno ${total}`,
+  },
+  loot: {
+    title: 'Kořist',
+    none: 'Zatím tu žádná kořist není.',
+    empty: 'Nic tu nezbylo.',
+    create: 'Nová kořist',
+    upload: 'Nahrát .loot',
+    download: 'Stáhnout .loot',
+    shared: 'Hráči ji vidí',
+    details: 'Upravit údaje',
+    location: 'Místo',
+    session: 'Sezení',
+    take: 'Vzít',
+    takeHint: 'Co si vezmeš, odsud zmizí a objeví se mezi neseným vybavením tvojí postavy.',
+    transfer: 'Předat',
+    all: 'Celé, i s obsahem',
+    to: 'Komu',
+    noTarget: 'Není komu to dát. Nejdřív je potřeba postava nebo viditelná kořist.',
+    undoHint: 'Kdyby to byl omyl, předej to zpátky. Šipka zpět by věc vrátila jen na jedné straně.',
   },
   export: {
     title: 'Tisk a export',

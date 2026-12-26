@@ -36,7 +36,7 @@ func newHistory(t *testing.T) *history {
 	h := &history{c: check.New(t), ctx: t.Context(), s: open(t, filepath.Join(t.TempDir(), "db"))}
 	user, err := h.s.CreateFirstUser(h.ctx, "GM", "hash")
 	h.c.NoError(err)
-	h.id, err = h.s.AddCharacter(h.ctx, user.ID, "", "0", "0", []byte("0"))
+	h.id, err = h.s.AddCharacter(h.ctx, user.ID, KindCharacter, "", "0", "0", []byte("0"))
 	h.c.NoError(err)
 	return h
 }
@@ -175,7 +175,7 @@ func TestCreationIsNotRepeated(t *testing.T) {
 	h := newHistory(t)
 	owner := int64(1)
 	add := func(key string) int64 {
-		id, err := h.s.AddCharacter(h.ctx, owner, key, "x", "", []byte("x"))
+		id, err := h.s.AddCharacter(h.ctx, owner, KindCharacter, key, "x", "", []byte("x"))
 		h.c.NoError(err)
 		return id
 	}
@@ -202,4 +202,39 @@ func TestUpgrade(t *testing.T) {
 	h.edit("1")
 	h.c.NoError(h.s.Undo(h.ctx, h.id, h.version()))
 	h.is("0", false, true)
+}
+
+func TestEditsOfSeveralAreSavedTogether(t *testing.T) {
+	h := newHistory(t)
+	other, err := h.s.AddCharacter(h.ctx, 1, KindLoot, "", "Loot", "", []byte("0"))
+	h.c.NoError(err)
+	one := &Edited{ID: h.id, Version: h.version(), Name: "1", Data: []byte("1")}
+	stale := &Edited{ID: other, Version: 9, Name: "1", Data: []byte("1")}
+	h.c.True(errors.Is(h.s.SaveEdits(h.ctx, "key", one, stale), ErrConflict))
+	file, err := h.s.CharacterFile(h.ctx, h.id)
+	h.c.NoError(err)
+	h.c.Equal("0", string(file.Data))
+	stale.Version = 1
+	h.c.NoError(h.s.SaveEdits(h.ctx, "key", one, stale))
+	file, err = h.s.CharacterFile(h.ctx, other)
+	h.c.NoError(err)
+	h.c.Equal("1", string(file.Data))
+}
+
+func TestLootIsListedApart(t *testing.T) {
+	h := newHistory(t)
+	id, err := h.s.AddCharacter(h.ctx, 1, KindLoot, "", "Loot", "", []byte("0"))
+	h.c.NoError(err)
+	list, err := h.s.Characters(h.ctx, 0)
+	h.c.NoError(err)
+	h.c.Equal(1, len(list))
+	h.c.Equal(h.id, list[0].ID)
+	list, err = h.s.Loot(h.ctx, true)
+	h.c.NoError(err)
+	h.c.Equal(0, len(list))
+	h.c.NoError(h.s.SetShared(h.ctx, id, true))
+	h.c.True(errors.Is(h.s.SetShared(h.ctx, h.id, true), ErrNotFound)) // Not loot
+	list, err = h.s.Loot(h.ctx, true)
+	h.c.NoError(err)
+	h.c.Equal(1, len(list))
 }

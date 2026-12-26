@@ -54,6 +54,15 @@ type User struct {
 	Role Role   `json:"role"`
 }
 
+// Kind is what a character file is used for.
+type Kind string
+
+// The kinds of character files. Loot is what the GM has for the players to find.
+const (
+	KindCharacter Kind = "character"
+	KindLoot      Kind = "loot"
+)
+
 // Character describes a stored character file.
 type Character struct {
 	ID        int64     `json:"id"`
@@ -63,6 +72,8 @@ type Character struct {
 	Points    string    `json:"points"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Version   int64     `json:"version"` // Grows with every change
+	Kind      Kind      `json:"kind"`
+	Shared    bool      `json:"shared"` // Whether all players can see it, which is only for loot
 	CanUndo   bool      `json:"canUndo"`
 	CanRedo   bool      `json:"canRedo"`
 }
@@ -125,6 +136,9 @@ CREATE TABLE edits (
 	key TEXT NOT NULL,
 	UNIQUE (character_id, key)
 ) STRICT;
+`, `
+ALTER TABLE characters ADD COLUMN kind TEXT NOT NULL DEFAULT 'character';
+ALTER TABLE characters ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
 `}
 
 // Open opens the database at path, creating or upgrading it as needed.
@@ -295,16 +309,17 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 
 // AddCharacter stores a character file and returns its ID. If the owner already has a character that was added with the
 // key, it returns that one's instead. The key can be empty.
-func (s *Store) AddCharacter(ctx context.Context, ownerID int64, key, name, points string, data []byte) (int64, error) {
+func (s *Store) AddCharacter(ctx context.Context, ownerID int64, kind Kind, key, name, points string, data []byte,
+) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx, `INSERT INTO characters (owner_id, creation_key, name, points, updated, data)
-		VALUES (?, nullif(?, ''), ?, ?, ?, ?)
+	err := s.db.QueryRowContext(ctx, `INSERT INTO characters (owner_id, kind, creation_key, name, points, updated, data)
+		VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?)
 		ON CONFLICT (owner_id, creation_key) DO UPDATE SET creation_key = excluded.creation_key RETURNING id`,
-		ownerID, key, name, points, s.now().UnixMilli(), data).Scan(&id)
+		ownerID, kind, key, name, points, s.now().UnixMilli(), data).Scan(&id)
 	return id, err
 }
 
-const characterQuery = `SELECT c.id, c.owner_id, u.name, c.name, c.points, c.updated, c.version,
+const characterQuery = `SELECT c.id, c.owner_id, u.name, c.name, c.points, c.updated, c.version, c.kind, c.shared,
 	EXISTS (SELECT 1 FROM revisions r WHERE r.character_id = c.id AND r.position < c.position),
 	EXISTS (SELECT 1 FROM revisions r WHERE r.character_id = c.id AND r.position > c.position)
 	FROM characters c JOIN users u ON u.id = c.owner_id `
@@ -312,8 +327,8 @@ const characterQuery = `SELECT c.id, c.owner_id, u.name, c.name, c.points, c.upd
 func scanCharacter(scan func(dest ...any) error) (*Character, error) {
 	var c Character
 	var updated int64
-	if err := scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Points, &updated, &c.Version, &c.CanUndo,
-		&c.CanRedo); err != nil {
+	if err := scan(&c.ID, &c.OwnerID, &c.OwnerName, &c.Name, &c.Points, &updated, &c.Version, &c.Kind,
+		&c.Shared, &c.CanUndo, &c.CanRedo); err != nil {
 		return nil, err
 	}
 	c.UpdatedAt = time.UnixMilli(updated).UTC()
@@ -322,8 +337,21 @@ func scanCharacter(scan func(dest ...any) error) (*Character, error) {
 
 // Characters returns the characters of the owner, or everyone's if ownerID is 0, the last updated first.
 func (s *Store) Characters(ctx context.Context, ownerID int64) ([]*Character, error) {
-	rows, err := s.db.QueryContext(ctx, characterQuery+"WHERE ?1 = 0 OR c.owner_id = ?1 ORDER BY c.updated DESC, c.id DESC",
-		ownerID)
+	return s.list(ctx, "WHERE c.kind = 'character' AND (?1 = 0 OR c.owner_id = ?1)", ownerID)
+}
+
+// Loot returns all loot, or only what is shared, the last updated first.
+func (s *Store) Loot(ctx context.Context, sharedOnly bool) ([]*Character, error) {
+	return s.list(ctx, "WHERE c.kind = 'loot' AND c.shared >= ?", sharedOnly)
+}
+
+// SetShared changes whether all players can see the loot.
+func (s *Store) SetShared(ctx context.Context, id int64, shared bool) error {
+	return requireRow(s.db.ExecContext(ctx, "UPDATE characters SET shared = ? WHERE id = ? AND kind = 'loot'", shared, id))
+}
+
+func (s *Store) list(ctx context.Context, where string, args ...any) ([]*Character, error) {
+	rows, err := s.db.QueryContext(ctx, characterQuery+where+" ORDER BY c.updated DESC, c.id DESC", args...)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,8 @@ export interface Editing {
   editor: Editor
   /** Whether everything can be edited, rather than only what changes during play. */
   full: boolean
+  /** Whether nothing can be changed. */
+  readOnly: boolean
   open: (target: FormTarget) => void
 }
 

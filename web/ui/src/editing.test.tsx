@@ -40,8 +40,8 @@ class FakeServer {
   opened(): Opened {
     return {
       character: {
-        id: 7, ownerId: 1, ownerName: '', name: 'Hero', points: '', updatedAt: '', version: this.version, canUndo: this.version > 1,
-        canRedo: false,
+        id: 7, ownerId: 1, ownerName: '', name: 'Hero', points: '', updatedAt: '', version: this.version, kind: 'character',
+        shared: false, canUndo: this.version > 1, canRedo: false,
       },
       sheet: sheet(this.hp),
     }

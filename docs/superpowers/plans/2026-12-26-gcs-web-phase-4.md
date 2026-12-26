@@ -31,10 +31,20 @@ Každá část se odesílá hned, jak je hotová.
 - Skok, hod, pochod, pád, srážka, výbuch, plošný útok a kužel, trhavina, odchylka.
 - Proti desktopu chybí poutání při nárazu, přejetí a výběr odkrytých částí těla u výbuchu.
 
+## Kořist
+
+- Kořist se ukládá jako soubor postavy, ze kterého se používá jen ostatní vybavení, poznámky a jméno, místo a sezení
+  v profilu. Úpravy, knihovna i historie tak fungují beze změny. Sloupce `kind` a `shared` v tabulce `characters`.
+- Vytváří ji a upravuje GM. Hráči vidí jen tu, kterou jim ukáže, a jen si z ní berou.
+- `POST /api/transfers` {`key`, `from`, `to`, `list`, `id`, `quantity`} předá vybavení mezi postavami a kořistí. Obě strany
+  se uloží naráz. Zpět/vpřed platí jen pro jednu stranu; omyl se napraví předáním zpátky.
+- Soubory `.loot` z desktopu jdou nahrát i stáhnout.
+- Mimo tuto fázi: prodej a nákup s rozměňováním peněz.
+
 ## Úkoly
 
 - [x] Šablony
 - [x] Tisk a export
 - [x] Kalkulačky
-- [ ] Kořist
+- [x] Kořist
 - [ ] Editory

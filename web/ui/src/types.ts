@@ -19,6 +19,9 @@ export interface Character {
   points: string
   updatedAt: string
   version: number
+  kind: 'character' | 'loot'
+  /** Whether all players can see it, which is only for loot. */
+  shared: boolean
   canUndo: boolean
   canRedo: boolean
 }

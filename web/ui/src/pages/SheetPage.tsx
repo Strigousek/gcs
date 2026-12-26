@@ -2,16 +2,18 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { EditingContext } from '../controls'
 import { editorFor } from '../editor'
 import { EditDialog, type FormTarget } from '../ItemForm'
-import { SheetView } from '../SheetView'
+import { LootView, SheetView } from '../SheetView'
 import { errorText, t } from '../strings'
+import type { User } from '../types'
 import { LoadState } from '../ui'
 
 const refreshInterval = 10_000
 
-export function SheetPage({ id }: { id: number }) {
+/** A character, or loot, which players can only look at and take from. */
+export function SheetPage({ id, user }: { id: number; user: User }) {
   const [editor] = useState(() => editorFor(id))
   const { opened, loadError, failures, saving } = useSyncExternalStore(editor.subscribe, editor.getState)
-  const [full, setFull] = useState(false)
+  const [editing, setEditing] = useState<boolean>()
   const [form, setForm] = useState<FormTarget>()
 
   useEffect(() => {
@@ -54,16 +56,21 @@ export function SheetPage({ id }: { id: number }) {
 
   if (!opened) return <main className="narrow"><LoadState error={loadError} reload={() => void editor.load()} /></main>
   const { character, sheet } = opened
+  const isLoot = character.kind === 'loot'
+  const readOnly = isLoot && user.role !== 'gm'
+  // There is nothing to do with loot during play but to give it away.
+  const full = !readOnly && (editing ?? isLoot)
+  const View = isLoot ? LootView : SheetView
   return (
-    <EditingContext value={{ editor, full, open: setForm }}>
-      <SheetView
+    <EditingContext value={{ editor, full, readOnly, open: setForm }}>
+      <View
         sheet={sheet}
         tools={(
           <div className="tools">
             <span role="status" className="muted">{saving ? t.saving : character.canUndo && !failures.length ? t.saved : ''}</span>
             <button type="button" className="icon" aria-label={t.undo} title={t.undo} disabled={!character.canUndo} onClick={() => editor.undo()}>↶</button>
             <button type="button" className="icon" aria-label={t.redo} title={t.redo} disabled={!character.canRedo} onClick={() => editor.redo()}>↷</button>
-            <button type="button" aria-pressed={full} onClick={() => setFull(!full)}>{full ? t.done : t.edit}</button>
+            <button type="button" aria-pressed={full} onClick={() => setEditing(!full)}>{full ? t.done : t.edit}</button>
           </div>
         )}
       />

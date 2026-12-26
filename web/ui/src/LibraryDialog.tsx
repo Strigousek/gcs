@@ -66,7 +66,7 @@ function TakeForm(props: {
   const [values, setValues] = useState<Record<string, Values>>({})
   const [names, setNames] = useState<Record<string, Record<string, string>>>({})
   const [error, setError] = useState('')
-  const [options] = useState(() => places(sheet, list))
+  const [options] = useState(() => places(sheet, list).filter((one) => !editor.isLoot || one.list === list))
   const [place, setPlace] = useState(() => Math.max(0, options.findIndex((one) => one.list === list)))
   const latest = useRef(0)
   const apply = useApply(editor)

@@ -34,14 +34,17 @@ const (
 
 // The kinds of requests. Those that change a character are answered with its file as well.
 const (
-	requestLoad      = 'L' // The head is empty and the body is a character file
-	requestEdit      = 'E' // The head is an edit and the body is a character file
-	requestNew       = 'N' // The head is a newRequest and the body is empty
-	requestParts     = 'P' // The head is a take edit and the body is a character file
-	requestTemplate  = 'T' // The head is a template edit and the body is a character file
-	requestCalculate = 'C' // The head is a calculateRequest and the body is a character file
-	requestExport    = 'X' // The head is an exportRequest and the body is a character file
-	requestLibrary   = 'B' // Both are empty
+	requestLoad       = 'L' // The head is empty and the body is a character file
+	requestEdit       = 'E' // The head is an edit and the body is a character file
+	requestNew        = 'N' // The head is a newRequest and the body is empty
+	requestParts      = 'P' // The head is a take edit and the body is a character file
+	requestTemplate   = 'T' // The head is a template edit and the body is a character file
+	requestCalculate  = 'C' // The head is a calculateRequest and the body is a character file
+	requestExport     = 'X' // The head is an exportRequest and the body is a character file
+	requestTransfer   = 'M' // The head is a Transfer and the body is transferFiles
+	requestImportLoot = 'G' // The body is a loot file
+	requestExportLoot = 'O' // The body is a character file
+	requestLibrary    = 'B' // Both are empty
 )
 
 // The kinds of replies.
@@ -54,6 +57,8 @@ const (
 	replyTemplate   = 'T' // The head is a Template
 	replyCalculated = 'C' // The head is a Calculation
 	replyExport     = 'X' // The head is a file name and the body is that file
+	replyTransfer   = 'M' // The body is transferFiles
+	replyLoot       = 'O' // The body is a loot file
 	replyLibrary    = 'B' // The head is a list of LibraryItems
 )
 
@@ -148,9 +153,13 @@ func handle(request *message) (reply *message, err error) {
 		reply.head, err = json.Marshal(items)
 		return reply, err
 	}
+	if reply, err = handleLoot(request); reply != nil || err != nil {
+		return reply, err
+	}
 	var e *gurps.Entity
 	changed := false
-	if request.kind == requestNew {
+	switch request.kind {
+	case requestNew:
 		var data newRequest
 		if err = json.Unmarshal(request.head, &data); err != nil {
 			return nil, err
@@ -159,8 +168,15 @@ func handle(request *message) (reply *message, err error) {
 			return nil, err
 		}
 		changed = true
-	} else if e, err = parse(request.body); err != nil {
-		return nil, err
+	case requestImportLoot:
+		if e, err = parseLoot(request.body); err != nil {
+			return nil, err
+		}
+		changed = true
+	default:
+		if e, err = parse(request.body); err != nil {
+			return nil, err
+		}
 	}
 	var change edit
 	switch request.kind {

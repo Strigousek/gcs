@@ -63,7 +63,7 @@ test('collapsing hides everything inside a container and nothing else', () => {
 
 test('a container collapses on click', () => {
   render(
-    <EditingContext value={{ editor: new Editor(1), full: false, open: () => {} }}>
+    <EditingContext value={{ editor: new Editor(1), full: false, readOnly: false, open: () => {} }}>
       <ItemTable list="skills" caption="x" rows={rows} columns={[]} />
     </EditingContext>,
   )

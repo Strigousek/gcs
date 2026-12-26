@@ -88,7 +88,10 @@ const (
 	listNotes   = "notes"
 )
 
-const fieldPoints = "points"
+const (
+	fieldPoints   = "points"
+	fieldQuantity = "quantity"
+)
 
 // opTake is the edit that puts an item from the library on the sheet.
 const opTake = "take"
@@ -467,7 +470,7 @@ func equipmentList(e *gurps.Entity, carried bool) *itemList[*gurps.Equipment] {
 			switch {
 			case eqp.IsGroup():
 				return false
-			case field == "quantity":
+			case field == fieldQuantity:
 				eqp.Quantity = step(eqp.Quantity, delta)
 			case field == "uses":
 				uses := eqp.ResolvedUses() + clampDelta(delta).AsInteger[int]()

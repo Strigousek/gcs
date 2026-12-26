@@ -53,6 +53,7 @@ serves the client with live reloading and passes API requests on to the former.
   latest stored file. `sheet/fields.go` lists what can be edited.
   `sheet/library.go` reads the library and copies items from it to a sheet, asking what the desktop application asks:
   which modifiers to use and what to put in place of `@names@`.
+  `sheet/loot.go` moves equipment between characters and loot, which is kept as a character file too.
   `sheet/template.go` applies templates of the library, `sheet/export.go` exports a character with the library's output
   templates, and `sheet/calculate.go` runs the calculators.
 - `library` downloads the library and searches it. All of its items are kept in memory.

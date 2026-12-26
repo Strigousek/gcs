@@ -298,7 +298,7 @@ func (p *templateRows[T]) toDecide(row T, option bool) map[string]any {
 		result[fieldModifiers] = options
 	}
 	if option && !row.Container() {
-		for _, name := range []string{fieldPoints, "levels", "quantity"} {
+		for _, name := range []string{fieldPoints, "levels", fieldQuantity} {
 			if trait, ok := any(row).(*gurps.Trait); ok && !trait.IsLeveled() {
 				break
 			}

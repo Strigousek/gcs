@@ -58,6 +58,11 @@ export class Editor {
     changed()
   }
 
+  /** Whether it is loot, which only has other equipment and notes. */
+  get isLoot(): boolean {
+    return this.character()?.kind === 'loot'
+  }
+
   get unsaved(): boolean {
     return this.queue.length > 0 || this.state.failures.length > 0
   }

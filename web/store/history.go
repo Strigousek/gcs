@@ -31,35 +31,59 @@ const (
 // SaveEdit stores the character's file after an edit of the given version, and keeps the file it replaces for Undo. It
 // returns ErrConflict if there is a later version. The key identifies the edit to HasEdit.
 func (s *Store) SaveEdit(ctx context.Context, id, version int64, key, name, points string, data []byte) error {
+	return s.SaveEdits(ctx, key, &Edited{ID: id, Version: version, Name: name, Points: points, Data: data})
+}
+
+// Edited is a character after an edit of the given version.
+type Edited struct {
+	Name    string
+	Points  string
+	Data    []byte
+	ID      int64
+	Version int64
+}
+
+// SaveEdits is SaveEdit for an edit of several characters, which it either saves all of or none.
+func (s *Store) SaveEdits(ctx context.Context, key string, edited ...*Edited) error {
 	return s.update(ctx, func(tx *sql.Tx) error {
-		position, err := s.archive(ctx, tx, id, version)
-		if err != nil {
-			return err
+		for _, one := range edited {
+			if err := s.saveEdit(ctx, tx, key, one); err != nil {
+				return err
+			}
 		}
-		if _, err = tx.ExecContext(ctx, "DELETE FROM revisions WHERE character_id = ? AND position > ?", id,
-			position); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?,
-			version = version + 1, position = position + 1 WHERE id = ?`, name, points, data, s.now().UnixMilli(),
-			id); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO edits (character_id, key) VALUES (?, ?)", id, key); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM edits WHERE character_id = ?1 AND id <= (
+		return nil
+	})
+}
+
+func (s *Store) saveEdit(ctx context.Context, tx *sql.Tx, key string, edited *Edited) error {
+	id := edited.ID
+	position, err := s.archive(ctx, tx, id, edited.Version)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM revisions WHERE character_id = ? AND position > ?", id,
+		position); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE characters SET name = ?, points = ?, data = ?, updated = ?,
+			version = version + 1, position = position + 1 WHERE id = ?`, edited.Name, edited.Points, edited.Data, s.now().UnixMilli(),
+		id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO edits (character_id, key) VALUES (?, ?)", id, key); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM edits WHERE character_id = ?1 AND id <= (
 			SELECT id FROM edits WHERE character_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)`, id,
-			maxEdits); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM revisions WHERE character_id = ?1 AND position <= (
+		maxEdits); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM revisions WHERE character_id = ?1 AND position <= (
 			SELECT max(position) FROM (
 				SELECT position, row_number() OVER newest AS count, sum(length(data)) OVER newest AS size
 				FROM revisions WHERE character_id = ?1 WINDOW newest AS (ORDER BY position DESC)
 			) WHERE count > ?2 OR size > ?3)`, id, maxRevisions, maxRevisionSize)
-		return err
-	})
+	return err
 }
 
 // HasEdit returns whether the edit with the key was saved, even if it has been undone since.
