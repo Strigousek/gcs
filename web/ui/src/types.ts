@@ -1,0 +1,242 @@
+// These mirror the JSON of web/sheet and web/store/store.go.
+
+export interface User {
+  id: number
+  name: string
+  role: 'gm' | 'player'
+}
+
+export interface Session {
+  user: User | null
+  needsSetup: boolean
+}
+
+export interface Character {
+  id: number
+  ownerId: number
+  ownerName: string
+  name: string
+  points: string
+  updatedAt: string
+  version: number
+  canUndo: boolean
+  canRedo: boolean
+}
+
+export interface Opened {
+  character: Character
+  sheet: Sheet
+}
+
+export interface Profile {
+  name: string
+  player: string
+  title: string
+  organization: string
+  religion: string
+  techLevel: string
+  sizeModifier: number
+  age: string
+  birthday: string
+  eyes: string
+  hair: string
+  skin: string
+  handedness: string
+  gender: string
+  height: string
+  weight: string
+  portrait?: string
+}
+
+export interface Points {
+  total: string
+  unspent: string
+  ancestry: string
+  attributes: string
+  advantages: string
+  disadvantages: string
+  quirks: string
+  skills: string
+  spells: string
+}
+
+export interface Attribute {
+  id: string
+  name: string
+  fullName: string
+  current: string
+  maximum: string
+  points: string
+  state?: string
+  stateTip?: string
+  /** The maximum is only worked out from other attributes. */
+  fixed: boolean
+  /** A pool that counts up from its maximum, rather than down. */
+  increasing: boolean
+}
+
+export interface Lift {
+  basic: string
+  oneHanded: string
+  twoHanded: string
+  shove: string
+  runningShove: string
+  carryOnBack: string
+  shiftSlightly: string
+}
+
+export interface Encumbrance {
+  level: number
+  maxLoad: string
+  move: number
+  dodge: number
+  current: boolean
+}
+
+export interface HitLocation {
+  roll: string
+  where: string
+  penalty: number
+  dr: string
+  notes: string
+  depth: number
+}
+
+export interface Modifier {
+  total: string
+  situation: string
+  group: string
+  sources: string[]
+}
+
+export interface Weapon {
+  name: string
+  notes: string
+  usage: string
+  level: string
+  damage: string
+  strength: string
+}
+
+export interface Melee extends Weapon {
+  parry: string
+  block: string
+  reach: string
+}
+
+export interface Ranged extends Weapon {
+  accuracy: string
+  range: string
+  rateOfFire: string
+  shots: string
+  bulk: string
+  recoil: string
+}
+
+/** A modifier of a trait or a piece of equipment. */
+export interface Option {
+  id: string
+  name: string
+  depth: number
+  container: boolean
+  enabled: boolean
+  /** Set for a container only one of whose options can be enabled. A mandatory one always keeps one, once picked. */
+  choice: '' | 'mandatory' | 'optional'
+}
+
+export type FieldValue = string | number | boolean | Option[]
+
+export interface Item {
+  id: string
+  depth: number
+  container: boolean
+  name: string
+  modifiers: string
+  notes: string
+  problem: string
+  pageRef: string
+  tags: string[]
+  /** What can be edited, or missing if another item put this one on the sheet. */
+  fields?: Record<string, FieldValue>
+}
+
+export interface Trait extends Item {
+  userNotes: string
+  points: string
+  disabled: boolean
+}
+
+export interface Skill extends Item {
+  level: string
+  relativeLevel: string
+  difficulty: string
+  points: string
+}
+
+export interface Spell extends Skill {
+  class: string
+  colleges: string[]
+  cost: string
+  maintain: string
+  castingTime: string
+  duration: string
+  resist: string
+}
+
+export interface Equipment extends Item {
+  quantity: string
+  equipped: boolean
+  uses: number
+  maxUses: number
+  techLevel: string
+  legalityClass: string
+  cost: string
+  extendedCost: string
+  weight: string
+  extendedWeight: string
+}
+
+export interface Sheet {
+  profile: Profile
+  points: Points
+  primary: Attribute[]
+  secondary: Attribute[]
+  pools: Attribute[]
+  thrust: string
+  swing: string
+  lift: Lift
+  encumbrance: Encumbrance[]
+  body: { name: string; locations: HitLocation[] }
+  reactions: Modifier[]
+  conditionalModifiers: Modifier[]
+  melee: Melee[]
+  ranged: Ranged[]
+  traits: Trait[]
+  skills: Skill[]
+  spells: Spell[]
+  carried: Equipment[]
+  other: Equipment[]
+  carriedWeight: string
+  carriedValue: string
+  otherValue: string
+  notes: Item[]
+  pointsRecord: { when: string; points: string; reason: string }[]
+  skillAttributes: { id: string; name: string }[]
+}
+
+export type ListName = 'traits' | 'skills' | 'spells' | 'carried' | 'other' | 'notes'
+
+export type FieldChanges = Record<string, string | number | boolean | Record<string, boolean>>
+
+/** A single change to a character. Mirrors the edit in web/sheet/edit.go. */
+export type Edit =
+  | { op: 'pool'; id: string; delta: number }
+  | { op: 'pool' | 'attribute'; id: string; value: string }
+  | { op: 'profile'; fields: FieldChanges }
+  | { op: 'points'; value: string; reason: string }
+  | { op: 'edit'; list: ListName; id: string; fields: FieldChanges }
+  | { op: 'adjust'; list: ListName; id: string; field: string; delta: number }
+  | { op: 'add'; list: ListName; parent: string; container: boolean; fields: FieldChanges }
+  | { op: 'delete'; list: ListName; id: string }
+  | { op: 'shift'; list: ListName; id: string; delta: number }
+  | { op: 'move'; list: ListName; id: string; to: ListName; parent: string }
