@@ -1,10 +1,12 @@
-﻿# Builds the web version of GCS, client included, into gcsweb.exe at the root of the source tree.
+﻿# Gets the latest changes and builds the web version of GCS, client included, into gcsweb.exe at the root of the source
+# tree.
 #
-#   web\build.ps1        builds it
-#   web\build.ps1 -Run   builds it and starts the server
+#   web\build.ps1           gets the changes and builds it
+#   web\build.ps1 -Run      also starts the server
+#   web\build.ps1 -NoPull   builds what is there, without getting the changes
 #
 # The file has to keep its byte order mark, without which Windows PowerShell misreads the Czech texts.
-param([switch]$Run)
+param([switch]$Run, [switch]$NoPull)
 
 $ErrorActionPreference = 'Stop'
 
@@ -20,9 +22,11 @@ $oldExperiment = $env:GOEXPERIMENT
 $oldCgo = $env:CGO_ENABLED
 Push-Location $root
 try {
-    foreach ($tool in 'go', 'node', 'npm') {
+    $tools = @('go', 'node', 'npm')
+    if (-not $NoPull) { $tools += 'git' }
+    foreach ($tool in $tools) {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-            throw "Chybí program $tool. Nainstaluj Go (go.dev) a Node.js 22 nebo novější (nodejs.org) a otevři nové okno PowerShellu."
+            throw "Chybí program $tool. Nainstaluj Go (go.dev), Node.js 22 nebo novější (nodejs.org) a Git (git-scm.com) a otevři nové okno PowerShellu."
         }
     }
     # npm.cmd, as the execution policy may refuse npm.ps1, which plain npm would be.
@@ -34,6 +38,9 @@ try {
         try { [IO.File]::Open($program, 'Open', 'ReadWrite', 'None').Dispose() }
         catch { throw "Soubor $program nejde přepsat. Nejspíš server ještě běží, zastav ho (Ctrl+C) a spusť skript znovu." }
     }
+
+    # Only moves forward, so that it never merges or touches changes made here.
+    if (-not $NoPull) { Invoke-Step 'Nové změny z GitHubu' { git pull --ff-only } }
 
     Set-Location (Join-Path $root 'web/ui')
     Invoke-Step 'Balíčky pro webovou část' { & $npm ci --no-fund --no-audit }

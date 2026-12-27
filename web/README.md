@@ -17,7 +17,8 @@ web/build.sh
 ./gcsweb
 ```
 
-On Windows, `web\build.ps1` does the same, other than running the client's tests, and with `-Run` also starts the server:
+On Windows, `web\build.ps1` gets the latest changes with `git pull`, unless given `-NoPull`, and builds it without running
+the client's tests. With `-Run`, it also starts the server:
 
 ```
 powershell -ExecutionPolicy Bypass -File web\build.ps1 -Run
