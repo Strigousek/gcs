@@ -104,6 +104,18 @@ func (e *Engine) Template(ctx context.Context, data, change []byte) (*Template, 
 	return &template, err
 }
 
+// Details returns the parts of the item an edit, in the JSON form the client sends it in, names that have forms of their
+// own. It fails as Edit does.
+func (e *Engine) Details(ctx context.Context, data, change []byte) (*Details, error) {
+	reply, err := e.request(ctx, &message{kind: requestDetails, head: change, body: data})
+	if err != nil {
+		return nil, err
+	}
+	var details Details
+	err = json.Unmarshal(reply.head, &details)
+	return &details, err
+}
+
 // Library returns everything in the library that can be put on a character.
 func (e *Engine) Library(ctx context.Context) ([]*LibraryItem, error) {
 	reply, err := e.request(ctx, &message{kind: requestLibrary})

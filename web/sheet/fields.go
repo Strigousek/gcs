@@ -29,7 +29,10 @@ const (
 	maxPrereqCount  = 999
 )
 
-const fieldModifiers = "modifiers"
+const (
+	fieldModifiers  = "modifiers"
+	fieldSwitchedOn = "switchedOn"
+)
 
 // field is one value of a sheet the client may change. What get returns becomes the JSON that set takes.
 type field struct {
@@ -261,6 +264,14 @@ func options[T gurps.Node[T]](list []T) field {
 	}
 }
 
+// withSwitch adds the switch of the item's features, if it has one.
+func withSwitch(fields []field, item gurps.FeatureSwitcher, p *gurps.ItemSwitch) []field {
+	if !item.HasSwitchableFeatures() {
+		return fields
+	}
+	return append(fields, flag(fieldSwitchedOn, &p.SwitchedOn))
+}
+
 func nodeFields(p *gurps.NodeSyncData) []field {
 	return []field{
 		text("name", &p.Name),
@@ -289,7 +300,7 @@ func traitFields(t *gurps.Trait, d *gurps.TraitEditData) []field {
 	if t.Container() {
 		return fields
 	}
-	return append(fields,
+	return append(withSwitch(fields, t, &d.ItemSwitch),
 		number("basePoints", &d.BasePoints, -fxp.MaxBasePoints, fxp.MaxBasePoints),
 		flag("canLevel", &d.CanLevel),
 		number("levels", &d.Levels, 0, fxp.MaxBasePoints),
@@ -302,7 +313,7 @@ func skillFields(s *gurps.Skill, d *gurps.SkillEditData) []field {
 	if s.Container() {
 		return fields
 	}
-	fields = append(fields, number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints))
+	fields = append(withSwitch(fields, s, &d.ItemSwitch), number(fieldPoints, &d.Points, 0, fxp.MaxBasePoints))
 	if s.IsTechnique() {
 		return append(fields, difficultyLevel(&d.Difficulty.Difficulty, difficulty.TechniqueLevels))
 	}
@@ -349,7 +360,7 @@ func equipmentFields(e *gurps.Equipment, d *gurps.EquipmentEditData, carried boo
 	if e.IsGroup() {
 		return fields
 	}
-	return append(fields,
+	return append(withSwitch(fields, e, &d.ItemSwitch),
 		number(fieldQuantity, &d.Quantity, 0, fxp.Max-1),
 		amountText("value", &d.BaseValue, CodeBadValue),
 		amountText("weight", &d.BaseWeight, CodeBadWeight),

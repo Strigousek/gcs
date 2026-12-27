@@ -45,6 +45,11 @@ func (s *Server) getTemplate(w http.ResponseWriter, r *http.Request, user *store
 	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Template(r.Context(), file, body) })
 }
 
+// getDetails responds with the parts of an item that have forms of their own.
+func (s *Server) getDetails(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Details(r.Context(), file, body) })
+}
+
 // calculate responds with what a calculator comes to for the character.
 func (s *Server) calculate(w http.ResponseWriter, r *http.Request, user *store.User) error {
 	return s.preview(w, r, user, func(file, body []byte) (any, error) { return s.engine.Calculate(r.Context(), file, body) })

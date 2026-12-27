@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { newKey, toApiError } from './api'
+import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { ApiError, errorCode, newKey, toApiError } from './api'
 import { useEditing } from './controls'
 import type { Editor } from './editor'
 import { changedFields, type FieldSpec, fieldSpecs, newItemFields, parentOf, places, profileSpecs, toggleOption } from './forms'
@@ -7,15 +7,18 @@ import { LibraryDialog } from './LibraryDialog'
 import { t } from './strings'
 import { TransferDialog } from './TransferDialog'
 import { Calculators } from './Calculators'
+import { DetailsDialog, TechniqueForm } from './DetailsDialog'
 import { ExportDialog } from './ExportDialog'
 import { TemplateDialog } from './TemplateDialog'
 import type { Edit, FieldValue, Item, ListName, Option, Sheet } from './types'
-import { Form } from './ui'
+import { ErrorMessage, Form } from './ui'
 
 /** What the open form is for. */
 export type FormTarget =
   | { type: 'item'; list: ListName; id: string }
   | { type: 'new'; list: ListName; container: boolean }
+  | { type: 'technique' }
+  | { type: 'details'; list: ListName; id: string }
   | { type: 'library'; list: ListName }
   | { type: 'template' }
   | { type: 'calculators' }
@@ -36,7 +39,9 @@ export function EditDialog(props: { target: FormTarget; sheet: Sheet; editor: Ed
     case 'calculators': return <Calculators id={editor.id} onClose={onClose} />
     case 'export': return <ExportDialog id={editor.id} onClose={onClose} />
     case 'loot': return <ProfileForm sheet={initial} editor={editor} loot onClose={onClose} />
-    case 'transfer': return <TransferDialog target={target} sheet={initial} editor={editor} onClose={onClose} />
+    case 'transfer': return <TransferDialog target={target} sheet={sheet} editor={editor} onClose={onClose} />
+    case 'technique': return <TechniqueForm sheet={initial} editor={editor} onClose={onClose} />
+    case 'details': return <DetailsDialog key={target.id} target={target} sheet={sheet} editor={editor} onClose={onClose} />
     case 'points': return <PointsForm editor={editor} onClose={onClose} />
     default: return <ItemForm target={target} sheet={initial} editor={editor} onClose={onClose} />
   }
@@ -113,9 +118,18 @@ function ItemForm(props: {
   const [place, setPlace] = useState(initialPlace)
   const apply = useApply(editor)
   const { open } = useEditing()
+  const next = useRef<'details' | 'transfer'>(undefined)
+
+  /** Opens another form for the item, once what was changed in this one is saved. */
+  const goTo = (type: 'details' | 'transfer') => (event: MouseEvent<HTMLButtonElement>) => {
+    next.current = type
+    event.currentTarget.form?.requestSubmit()
+  }
 
   async function submit() {
     const { list: to, parent } = options[place]
+    const then = next.current
+    next.current = undefined
     if (!item) {
       const fields = changedFields({}, values)
       if (to !== 'carried') delete fields.equipped
@@ -128,7 +142,9 @@ function ItemForm(props: {
       if (place !== initialPlace) edits.push({ op: 'move', list, id: item.id, to, parent })
       await apply(edits)
     }
-    onClose()
+    if (!item || !then) onClose()
+    else if (then === 'details') open({ type: then, list: to, id: item.id })
+    else open({ type: then, list: to as 'carried' | 'other', id: item.id })
   }
 
   return (
@@ -143,8 +159,15 @@ function ItemForm(props: {
             </select>
           </label>
         )}
+        {item && hasDetails(list, item) && (
+          <p>
+            <button type="button" onClick={goTo('details')}>
+              {list === 'skills' ? t.details.skillTitle : list === 'spells' ? t.details.spellTitle : t.details.title}
+            </button>
+          </p>
+        )}
         {item && (list === 'carried' || list === 'other') && (
-          <p><button type="button" onClick={() => open({ type: 'transfer', list, id: item.id })}>{t.loot.transfer}</button></p>
+          <p><button type="button" onClick={goTo('transfer')}>{t.loot.transfer}</button></p>
         )}
         {item && (
           <button
@@ -161,6 +184,12 @@ function ItemForm(props: {
       </Form>
     </Dialog>
   )
+}
+
+/** Groups have none, other than those of traits. */
+function hasDetails(list: ListName, item: Item): boolean {
+  if (list === 'carried' || list === 'other') return item.fields?.quantity !== undefined
+  return list === 'traits' || (list !== 'notes' && !item.container)
 }
 
 export function groupLabel(list: ListName): string {
@@ -192,8 +221,63 @@ function ProfileForm({ sheet, editor, loot, onClose }: { sheet: Sheet; editor: E
           sheet={sheet}
           labels={loot ? lootLabels : { name: t.name }}
         />
+        {!loot && <Portrait editor={editor} />}
       </Form>
     </Dialog>
+  )
+}
+
+/** The longer side of a portrait, which is part of the character file. */
+const portraitSize = 512
+
+async function readPortrait(file: File): Promise<string> {
+  const image = await createImageBitmap(file).catch(() => {
+    throw new ApiError('bad_image')
+  })
+  const scale = Math.min(1, portraitSize / Math.max(image.width, image.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(image.width * scale))
+  canvas.height = Math.max(1, Math.round(image.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) throw new ApiError('bad_image')
+  context.fillStyle = '#fff' // JPEG has no transparency
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.85).replace(/^.*,/, '')
+}
+
+/** Changes the portrait right away, apart from the form it is in. */
+function Portrait({ editor }: { editor: Editor }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const { opened } = useSyncExternalStore(editor.subscribe, editor.getState)
+  const portrait = opened?.sheet.profile.portrait
+  async function change(read: () => Promise<string>) {
+    setError('')
+    try {
+      await editor.apply({ op: 'portrait', value: await read() }, newKey())
+    } catch (reason) {
+      setError(errorCode(reason))
+    }
+  }
+  return (
+    <div className="choose-portrait">
+      {portrait && <img src={portrait} alt="" className="portrait" />}
+      <button type="button" onClick={() => input.current?.click()}>{t.portrait.change}</button>
+      {portrait && <button type="button" onClick={() => void change(async () => '')}>{t.portrait.remove}</button>}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void change(() => readPortrait(file))
+        }}
+      />
+      <ErrorMessage code={error} />
+    </div>
   )
 }
 
@@ -328,7 +412,7 @@ function FieldInput(props: {
   }
 }
 
-function Choice(props: {
+export function Choice(props: {
   label: string
   value: string
   onChange: (value: string) => void

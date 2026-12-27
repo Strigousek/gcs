@@ -160,6 +160,25 @@ func readLibrary() ([]*LibraryItem, error) {
 					item.TechLevel = e.TechLevel
 				}
 			})
+		case gurps.TraitModifiersExt:
+			found, err = readLibraryFile(name, traitModifierList(nil), func(m *gurps.TraitModifier, item *LibraryItem) {
+				item.Notes = m.LocalNotes
+				item.PageRef = m.PageRef
+				item.Tags = m.Tags
+				if !m.Container() {
+					item.Value = m.CostDescription()
+				}
+			})
+		case gurps.EquipmentModifiersExt:
+			found, err = readLibraryFile(name, equipmentModifierList(nil), func(m *gurps.EquipmentModifier, item *LibraryItem) {
+				item.Notes = m.LocalNotes
+				item.PageRef = m.PageRef
+				item.Tags = m.Tags
+				if !m.Container() {
+					item.Value = m.CostDescription()
+					item.Weight = m.WeightDescription()
+				}
+			})
 		case gurps.NotesExt:
 			found, err = readLibraryFile(name, noteList(nil), func(n *gurps.Note, item *LibraryItem) {
 				item.Name, item.Notes, _ = strings.Cut(strings.TrimSpace(item.Name), "\n")

@@ -39,6 +39,7 @@ const (
 	requestNew        = 'N' // The head is a newRequest and the body is empty
 	requestParts      = 'P' // The head is a take edit and the body is a character file
 	requestTemplate   = 'T' // The head is a template edit and the body is a character file
+	requestDetails    = 'D' // The head is an edit that names an item and the body is a character file
 	requestCalculate  = 'C' // The head is a calculateRequest and the body is a character file
 	requestExport     = 'X' // The head is an exportRequest and the body is a character file
 	requestTransfer   = 'M' // The head is a Transfer and the body is transferFiles
@@ -55,6 +56,7 @@ const (
 	replyRejected   = 'E' // The head is an EditError
 	replyParts      = 'P' // The head is a list of Parts
 	replyTemplate   = 'T' // The head is a Template
+	replyDetails    = 'D' // The head is a Details
 	replyCalculated = 'C' // The head is a Calculation
 	replyExport     = 'X' // The head is a file name and the body is that file
 	replyTransfer   = 'M' // The body is transferFiles
@@ -193,7 +195,7 @@ func handle(request *message) (reply *message, err error) {
 			return nil, err
 		}
 		return data.export(e)
-	case requestEdit, requestParts, requestTemplate:
+	case requestEdit, requestParts, requestTemplate, requestDetails:
 		if json.Unmarshal(request.head, &change) != nil {
 			return nil, &EditError{Code: CodeBadEdit}
 		}
@@ -205,6 +207,9 @@ func handle(request *message) (reply *message, err error) {
 	case requestTemplate:
 		template, templateErr := change.viewTemplate(e)
 		return answerWith(replyTemplate, template, templateErr)
+	case requestDetails:
+		details, detailsErr := change.viewDetails(e)
+		return answerWith(replyDetails, details, detailsErr)
 	case requestEdit:
 		if changed, err = apply(e, &change); err != nil {
 			return nil, err

@@ -21,7 +21,7 @@ const reference = [text('tags', true), text('pageRef', true)]
 const equipment = [
   text('name', true), number('quantity'), text('weight'), text('value'), number('uses'), number('maxUses'),
   special('modifiers', true), long('notes', true), number('level'), number('ratedST'), text('techLevel'),
-  text('legalityClass'), ...reference,
+  text('legalityClass'), flag('switchedOn'), ...reference,
 ]
 
 /** The fields of each list's items, in the order the form shows them. */
@@ -29,11 +29,11 @@ export const fieldSpecs: Record<ListName, FieldSpec[]> = {
   traits: [
     text('name', true), number('basePoints'), flag('canLevel'), number('levels'), number('pointsPerLevel'),
     special('modifiers', true), special('selfControl', true), special('frequency', true), long('notes', true),
-    long('userNotes', true), flag('disabled', true), flag('roundDown'), ...reference,
+    long('userNotes', true), flag('disabled', true), flag('switchedOn'), flag('roundDown'), ...reference,
   ],
   skills: [
     text('name', true), text('specialization'), text('optionalSpecialization'), special('attribute'),
-    special('difficulty'), number('points'), text('techLevel'), long('notes', true), ...reference,
+    special('difficulty'), number('points'), text('techLevel'), long('notes', true), flag('switchedOn'), ...reference,
   ],
   spells: [
     text('name', true), special('attribute'), special('difficulty'), number('points'), text('colleges'),
@@ -54,7 +54,7 @@ export const profileSpecs: FieldSpec[] = [
 export function newItemFields(list: ListName, container: boolean, sheet: Sheet): Record<string, FieldValue> {
   const fields: Record<string, FieldValue> = {}
   for (const { name, kind, group } of fieldSpecs[list]) {
-    if (kind === 'modifiers' || (container && !group && list !== 'carried' && list !== 'other')) continue
+    if (kind === 'modifiers' || name === 'switchedOn' || (container && !group && list !== 'carried' && list !== 'other')) continue
     fields[name] = kind === 'flag' ? false : kind === 'selfControl' || kind === 'frequency' ? 0 : ''
   }
   const defaults: Record<string, FieldValue> = {

@@ -111,6 +111,6 @@ function facts(item: LibraryItem): string[] {
   const { points, pointsPerLevel, difficulty, colleges, value, weight, techLevel } = item
   return [
     pointsPerLevel ? t.library.perLevel(pointsPerLevel) : points && t.library.cost(points),
-    difficulty, colleges, value && `$${value}`, weight, techLevel && `TL ${techLevel}`,
+    difficulty, colleges, value && (item.list === 'carried' ? `$${value}` : value), weight, techLevel && `TL ${techLevel}`,
   ].filter(Boolean)
 }

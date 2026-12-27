@@ -41,10 +41,22 @@ Každá část se odesílá hned, jak je hotová.
 - Soubory `.loot` z desktopu jdou nahrát i stáhnout.
 - Mimo tuto fázi: prodej a nákup s rozměňováním peněz.
 
+## Editory
+
+- `POST /api/characters/{id}/details` vrátí modifikátory, bonusy, zbraně, výchozí hodnoty, techniku a předpoklady položky ve
+  tvaru ze souboru postavy. Operace `edit` a `add` je berou zpátky jako další pole. Co formuláře neznají, zůstane v JSON,
+  jak bylo. Pošle se jen část, která se změnila, a platí poslední zápis.
+- Server ověří čísla a texty zbraní, kterým by model nerozuměl a potichu je zahodil.
+- Modifikátory z knihovny (`.adm`, `.eqm`) jsou v hledání jako seznamy `traitModifiers` a `equipmentModifiers`.
+- Technika se zakládá operací `add` s `technique`. Vypínač bonusů je pole `switchedOn`. Portrét je operace `portrait`,
+  prohlížeč ho předtím zmenší na 512 px.
+- Mimo tuto fázi: přidávání bonusů, které dávají celou výhodu, dovednost nebo kouzlo (upravit jde jen jejich síla), studium,
+  nastavení deníku, vlastní atributy a tělo.
+
 ## Úkoly
 
 - [x] Šablony
 - [x] Tisk a export
 - [x] Kalkulačky
 - [x] Kořist
-- [ ] Editory
+- [x] Editory

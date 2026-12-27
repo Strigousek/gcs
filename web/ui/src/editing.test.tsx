@@ -283,11 +283,12 @@ test('only modifiers that were switched count as changed', () => {
 })
 
 test('the forms know exactly the fields the server has, and each has a label', () => {
-  const source = readFileSync('../sheet/fields.go', 'utf8').replaceAll('fieldPoints,', '"points",')
+  const source = readFileSync('../sheet/fields.go', 'utf8').replaceAll('fieldPoints,', '"points",').replaceAll('fieldQuantity,', '"quantity",')
   const fields = (name: string) => {
     const body = new RegExp(`\\nfunc ${name}Fields\\([\\s\\S]*?\\n}`).exec(source)?.[0] ?? ''
     const names = [...body.matchAll(/(?:text|optionalText|amountText|tags|flag|integer|number|choice|newField)\("(\w+)"/g)].map((m) => m[1])
     if (body.includes('nodeFields(')) names.push('name', 'notes', 'tags', 'pageRef')
+    if (body.includes('withSwitch(')) names.push('switchedOn')
     if (body.includes('options(')) names.push('modifiers')
     if (body.includes('difficultyFields(')) names.push('attribute', 'difficulty')
     return names.sort()

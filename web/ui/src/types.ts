@@ -229,7 +229,7 @@ export interface Sheet {
 
 export type ListName = 'traits' | 'skills' | 'spells' | 'carried' | 'other' | 'notes'
 
-export type FieldChanges = Record<string, string | number | boolean | Record<string, boolean>>
+export type FieldChanges = Record<string, unknown>
 
 /** A single change to a character. Mirrors the edit in web/sheet/edit.go. */
 export type Edit =
@@ -239,7 +239,8 @@ export type Edit =
   | { op: 'points'; value: string; reason: string }
   | { op: 'edit'; list: ListName; id: string; fields: FieldChanges }
   | { op: 'adjust'; list: ListName; id: string; field: string; delta: number }
-  | { op: 'add'; list: ListName; parent: string; container: boolean; fields: FieldChanges }
+  | { op: 'add'; list: ListName; parent: string; container: boolean; technique?: boolean; fields: FieldChanges }
+  | { op: 'portrait'; value: string }
   | { op: 'delete'; list: ListName; id: string }
   | { op: 'shift'; list: ListName; id: string; delta: number }
   | { op: 'move'; list: ListName; id: string; to: ListName; parent: string }
@@ -276,7 +277,7 @@ export interface LibraryStatus {
 export interface LibraryItem {
   id: string
   file: string
-  list: ListName | 'templates'
+  list: ListName | 'templates' | 'traitModifiers' | 'equipmentModifiers'
   name: string
   group: string
   notes: string
@@ -290,6 +291,13 @@ export interface LibraryItem {
   techLevel: string
   tags: string[]
   container: boolean
+}
+
+/** The parts of an item that have forms of their own. Mirrors web/sheet/details.go. */
+export interface Details {
+  fields: Record<string, unknown>
+  attributes: { id: string; name: string }[]
+  locations: { id: string; name: string }[]
 }
 
 export interface Part {

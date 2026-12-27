@@ -136,10 +136,28 @@ export function SheetView({ sheet, tools }: { sheet: Sheet; tools: ReactNode }) 
 }
 
 /** A list of items, with buttons to add to it while everything can be edited. */
+/** Turns the bonuses on that only apply while they are, for an item that has some. */
+function Switch({ list, row }: { list: ListName; row: Item }) {
+  const { editor } = useEditing()
+  if (row.fields?.switchedOn === undefined) return null
+  return (
+    <label className="equip">
+      <input
+        type="checkbox"
+        checked={row.fields.switchedOn === true}
+        onChange={(event) => editor.send({ op: 'edit', list, id: row.id, fields: { switchedOn: event.target.checked } })}
+        aria-label={`${t.fields.switchedOn}: ${row.name}`}
+      />
+      {t.fields.switchedOn}
+    </label>
+  )
+}
+
 function ItemList<T extends Item>(props: Parameters<typeof ItemTable<T>>[0]) {
+  const { list, extra } = props
   return (
     <>
-      {props.rows.length > 0 && <ItemTable {...props} />}
+      {props.rows.length > 0 && <ItemTable {...props} extra={(row) => <>{extra?.(row)}<Switch list={list} row={row} /></>} />}
       <AddButtons list={props.list} groupLabel={groupLabel(props.list)} />
     </>
   )

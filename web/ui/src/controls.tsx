@@ -153,6 +153,7 @@ export function AddButtons({ list, groupLabel }: { list: ListName; groupLabel: s
       <button type="button" onClick={() => open({ type: 'library', list })}>{t.library.add[list]}</button>
       <button type="button" onClick={() => open({ type: 'new', list, container: false })}>{t.addItem[list]}</button>
       <button type="button" onClick={() => open({ type: 'new', list, container: true })}>{groupLabel}</button>
+      {list === 'skills' && <button type="button" onClick={() => open({ type: 'technique' })}>{t.details.addTechnique}</button>}
     </div>
   )
 }

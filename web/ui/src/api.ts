@@ -1,5 +1,5 @@
 import { t } from './strings'
-import type { Calculation, Character, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, Template, TemplateEdit, User } from './types'
+import type { Calculation, Character, Details, Edit, LibraryItem, LibraryStatus, Opened, Part, Session, Template, TemplateEdit, User } from './types'
 
 export class ApiError extends Error {
   constructor(readonly code: string, readonly field = '') {
@@ -66,6 +66,8 @@ export const api = {
     request<{ items: LibraryItem[]; total: number }>('GET', `/library/items?${new URLSearchParams({ list, q, book })}`),
   /** Returns what there is to decide about the library item the edit takes, given the answers so far. */
   parts: (id: number, edit: Edit & { op: 'take' }) => post<Part[]>(`/characters/${id}/parts`, edit),
+  /** Returns the parts of an item on the sheet or, given a file, of a modifier in the library. */
+  details: (id: number, item: { list: string; id: string; file?: string }) => post<Details>(`/characters/${id}/details`, item),
   template: (id: number, edit: TemplateEdit) => post<Template>(`/characters/${id}/template`, edit),
   /** Inputs left out are taken from the character. */
   calculate: (id: number, calculator: string, inputs: Record<string, string>) =>

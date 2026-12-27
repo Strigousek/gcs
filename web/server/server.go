@@ -134,6 +134,7 @@ func New(ctx context.Context, st *store.Store, engine *sheet.Engine, lib *librar
 	private("DELETE /api/characters/{id}", s.deleteCharacter)
 	private("POST /api/characters/{id}/parts", s.getParts)
 	private("POST /api/characters/{id}/template", s.getTemplate)
+	private("POST /api/characters/{id}/details", s.getDetails)
 	private("POST /api/characters/{id}/calculate", s.calculate)
 	private("GET /api/characters/{id}/export", s.exportCharacter)
 	private("GET /api/loot", s.listLoot)

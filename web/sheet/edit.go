@@ -40,6 +40,12 @@ const (
 	CodeBadDice = "bad_dice"
 	// CodeUnmet is for a template with a choice that was not made as it asks to be.
 	CodeUnmet = "unmet"
+	// CodeBadDetail is for a part of an item, such as its prerequisites, that can't be read.
+	CodeBadDetail = "bad_detail"
+	// CodeBadWeapon is for a weapon with a value that means nothing.
+	CodeBadWeapon = "bad_weapon"
+	// CodeBadImage is for a portrait that is not an image, or too large.
+	CodeBadImage = "bad_image"
 )
 
 // EditError is returned for an edit that can't be made. Field names the field to blame, if any.
@@ -72,6 +78,7 @@ type edit struct {
 	Delta     int                        `json:"delta"`
 	Skips     []string                   `json:"skips"` // The IDs of what to leave out of a template
 	Container bool                       `json:"container"`
+	Technique bool                       `json:"technique"` // Whether a skill to add is one
 	// Force applies a template even if its choices are not made as they ask to be.
 	Force bool `json:"force"`
 	// ReplaceAncestry disables the ancestries on the sheet if the template brings one.
@@ -123,7 +130,8 @@ func apply(e *gurps.Entity, change *edit) (changed bool, err error) {
 	if err = change.verify(e); err != nil {
 		return false, err
 	}
-	if gurps.Hash64(e) == before {
+	// The hash leaves out what is switched on.
+	if _, switched := change.Fields[fieldSwitchedOn]; !switched && gurps.Hash64(e) == before {
 		return false, nil
 	}
 	e.ModifiedOn = jio.Now()
@@ -170,6 +178,8 @@ func (c *edit) apply(e *gurps.Entity) error {
 		return setFields(profileFields(e), c.Fields)
 	case "points":
 		return c.addPoints(e)
+	case "portrait":
+		return c.setPortrait(e)
 	case opTemplate:
 		return c.applyTemplate(e)
 	}
@@ -325,7 +335,11 @@ type itemList[T gurps.Node[T]] struct {
 	// create creates an item, a container if asked to, that belongs in the parent, if any.
 	create func(parent T, container bool) T
 	fields func(item T) []field
-	edit   func(item T, fields map[string]json.RawMessage) error
+	// details returns the fields that only a Details holds, which edit takes as well.
+	details func(item T) []field
+	// technique is create for a technique.
+	technique func(parent T) T
+	edit      func(item T, fields map[string]json.RawMessage) error
 	// adjust adds the delta to the field, and returns false if the item has no such field.
 	adjust func(item T, field string, delta int) bool
 	// received is called for an item, once it is in the list, that came from another one.
@@ -347,11 +361,12 @@ func traitList(e *gurps.Entity) *itemList[*gurps.Trait] {
 		create: func(parent *gurps.Trait, container bool) *gurps.Trait {
 			return gurps.NewTrait(e, parent, container)
 		},
-		fields: func(t *gurps.Trait) []field { return traitFields(t, &t.TraitEditData) },
+		fields:  func(t *gurps.Trait) []field { return traitFields(t, &t.TraitEditData) },
+		details: func(t *gurps.Trait) []field { return traitDetails(t, &t.TraitEditData) },
 		edit: func(t *gurps.Trait, fields map[string]json.RawMessage) error {
 			var data gurps.TraitEditData
 			data.CopyFrom(t)
-			if err := setFields(traitFields(t, &data), fields); err != nil {
+			if err := setFields(append(traitFields(t, &data), traitDetails(t, &data)...), fields); err != nil {
 				return err
 			}
 			data.ApplyTo(t)
@@ -378,11 +393,13 @@ func skillList(e *gurps.Entity) *itemList[*gurps.Skill] {
 		create: func(parent *gurps.Skill, container bool) *gurps.Skill {
 			return gurps.NewSkill(e, parent, container)
 		},
-		fields: func(s *gurps.Skill) []field { return skillFields(s, &s.SkillEditData) },
+		technique: func(parent *gurps.Skill) *gurps.Skill { return gurps.NewTechnique(e, parent, "") },
+		fields:    func(s *gurps.Skill) []field { return skillFields(s, &s.SkillEditData) },
+		details:   func(s *gurps.Skill) []field { return skillDetails(s, &s.SkillEditData) },
 		edit: func(s *gurps.Skill, fields map[string]json.RawMessage) error {
 			var data gurps.SkillEditData
 			data.CopyFrom(s)
-			if err := setFields(skillFields(s, &data), fields); err != nil {
+			if err := setFields(append(skillFields(s, &data), skillDetails(s, &data)...), fields); err != nil {
 				return err
 			}
 			data.ApplyTo(s)
@@ -412,11 +429,12 @@ func spellList(e *gurps.Entity) *itemList[*gurps.Spell] {
 		create: func(parent *gurps.Spell, container bool) *gurps.Spell {
 			return gurps.NewSpell(e, parent, container)
 		},
-		fields: func(s *gurps.Spell) []field { return spellFields(s, &s.SpellEditData) },
+		fields:  func(s *gurps.Spell) []field { return spellFields(s, &s.SpellEditData) },
+		details: func(s *gurps.Spell) []field { return spellDetails(s, &s.SpellEditData) },
 		edit: func(s *gurps.Spell, fields map[string]json.RawMessage) error {
 			var data gurps.SpellEditData
 			data.CopyFrom(s)
-			if err := setFields(spellFields(s, &data), fields); err != nil {
+			if err := setFields(append(spellFields(s, &data), spellDetails(s, &data)...), fields); err != nil {
 				return err
 			}
 			data.ApplyTo(s)
@@ -457,10 +475,11 @@ func equipmentList(e *gurps.Entity, carried bool) *itemList[*gurps.Equipment] {
 		fields: func(eqp *gurps.Equipment) []field {
 			return equipmentFields(eqp, &eqp.EquipmentEditData, carried)
 		},
+		details: func(eqp *gurps.Equipment) []field { return equipmentDetails(eqp, &eqp.EquipmentEditData) },
 		edit: func(eqp *gurps.Equipment, fields map[string]json.RawMessage) error {
 			var data gurps.EquipmentEditData
 			data.CopyFrom(eqp)
-			if err := setFields(equipmentFields(eqp, &data, carried), fields); err != nil {
+			if err := setFields(append(equipmentFields(eqp, &data, carried), equipmentDetails(eqp, &data)...), fields); err != nil {
 				return err
 			}
 			data.ApplyTo(eqp)
@@ -538,7 +557,15 @@ func applyToList[T gurps.Node[T]](c *edit, list, other *itemList[T]) error {
 		if err != nil {
 			return err
 		}
-		item := list.create(parent, c.Container)
+		var item T
+		switch {
+		case !c.Technique:
+			item = list.create(parent, c.Container)
+		case list.technique != nil:
+			item = list.technique(parent)
+		default:
+			return &EditError{Code: CodeBadEdit}
+		}
 		if err = list.edit(item, c.Fields); err != nil {
 			return err
 		}
