@@ -19,8 +19,12 @@ export function Login({ onLogin, notice }: { onLogin: (user: User) => void; noti
   )
 }
 
+/** The setup code the Windows application passes on, as its user can't see what the server prints. */
+const givenCode = () => new URLSearchParams(window.location.hash.slice(1)).get('setup') ?? ''
+
 export function Setup({ onLogin }: { onLogin: (user: User) => void }) {
-  const [code, setCode] = useState('')
+  const [given] = useState(givenCode)
+  const [code, setCode] = useState(given)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   return (
@@ -28,7 +32,7 @@ export function Setup({ onLogin }: { onLogin: (user: User) => void }) {
       <h1>{t.setupTitle}</h1>
       <p>{t.setupIntro}</p>
       <Form label={t.createGM} submit={async () => onLogin((await api.setup(code, name, password)).user)}>
-        <Field label={t.setupCode} value={code} onChange={setCode} />
+        {!given && <Field label={t.setupCode} value={code} onChange={setCode} />}
         <Field label={t.name} value={name} onChange={setName} autoComplete="username" />
         <Field label={t.password} value={password} onChange={setPassword} type="password" autoComplete="new-password" />
       </Form>

@@ -13,6 +13,7 @@ require (
 	github.com/richardwilkes/toolbox/v3 v3.0.0
 	github.com/richardwilkes/unison v0.127.0
 	github.com/rjeczalik/notify v0.9.3
+	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/yookoala/realpath v1.0.0
 	github.com/yuin/goldmark v1.8.7
 	github.com/zeebo/xxh3 v1.2.0
@@ -40,6 +41,7 @@ require (
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/google/pprof v0.0.0-20261118010117-084b33a85f63 // indirect
 	github.com/grandcat/zeroconf v1.0.0 // indirect
+	github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/miekg/dns v1.1.74 // indirect

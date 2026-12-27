@@ -18,7 +18,7 @@ web/build.sh
 ```
 
 On Windows, `web\build.ps1` gets the latest changes with `git pull`, unless given `-NoPull`, and builds it without running
-the client's tests. With `-Run`, it also starts the server:
+the client's tests. With `-Run`, it also starts the application described below:
 
 ```
 powershell -ExecutionPolicy Bypass -File web\build.ps1 -Run
@@ -48,11 +48,22 @@ docker run -p 8080:8080 -v gcsweb-data:/data gcsweb
 To reach it from the internet, put it behind a reverse proxy that provides HTTPS and sets `X-Forwarded-Proto`. The
 server itself only speaks HTTP. To back it up, stop it and copy the data directory.
 
+### As a Windows application
+
+`cmd/gcsapp` is the same server with a window of its own, which the WebView2 that comes with Windows draws. `web\build.ps1`
+builds it as `GCS.exe`. It takes the same flags, so a shortcut to `GCS.exe -addr :8080` lets the players in. By default,
+it keeps its data in `gcsweb-data` next to the executable, where it also writes `gcs.log`. On the first start, there is
+no setup code to enter. Closing the window asks whether to quit or to leave the server running, with an icon next to the
+clock.
+
+`rsrc_windows_*.syso` hold its icon and manifest. Run `go generate` in `cmd/gcsapp` after changing `winres.json`.
+
 ## Developing
 
 Run `go run ./cmd/gcsweb` (with `GOEXPERIMENT=simd`) and, in `web/ui`, `npm install` and `npm run dev`. The latter
 serves the client with live reloading and passes API requests on to the former.
 
+- `host` puts the parts below together, for both `cmd/gcsweb` and `cmd/gcsapp`.
 - `sheet` turns a character file into the JSON the client shows. It does so in a worker process, which is the same
   executable started again: the model is written for one thread, and the scripts in a file could hang or crash it. The
   server kills a worker that takes over 10 seconds or, on Linux only, over 1 GiB of memory.

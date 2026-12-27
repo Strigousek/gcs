@@ -39,6 +39,15 @@ test('the first start asks for the GM account', async () => {
   expect(await screen.findByLabelText(t.setupCode)).toBeTruthy()
 })
 
+test('the first start in the Windows application needs no code', async () => {
+  window.history.replaceState(null, '', '/#setup=CODE')
+  serve({ 'GET /api/session': [200, { user: null, needsSetup: true }] })
+  render(<App />)
+  expect(await screen.findByRole('button', { name: t.createGM })).toBeTruthy()
+  expect(screen.queryByLabelText(t.setupCode)).toBeNull()
+  window.history.replaceState(null, '', '/')
+})
+
 test('a failure can be retried', async () => {
   vi.stubGlobal('fetch', async () => { throw new TypeError('offline') })
   render(<App />)
