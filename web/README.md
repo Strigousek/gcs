@@ -17,6 +17,12 @@ web/build.sh
 ./gcsweb
 ```
 
+On Windows, `web\build.ps1` does the same, other than running the client's tests, and with `-Run` also starts the server:
+
+```
+powershell -ExecutionPolicy Bypass -File web\build.ps1 -Run
+```
+
 Then open <http://localhost:8080>. On the first start the server prints a setup code, which creating the GM account
 asks for. The GM adds the players on the "Hráči" page.
 
